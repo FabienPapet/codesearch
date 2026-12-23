@@ -10,6 +10,31 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- **MCP server** (`php bin/console app:mcp`): Model Context Protocol (JSON-RPC 2.0 over stdio) embedded in the Symfony app — 7 tools (`search`, `repos`, `read_file`, `search_repos`, `add_repo`, `remove_repo`, `health`) usable from Claude Desktop / Code and any MCP client. Docs: [MCP guide](/guide/mcp), decision D-013.
+- Test coverage: unit tests for the JSON-RPC handler (kernel-free) + functional tests spawning the real `app:mcp` process (tolerates Zoekt being absent).
+
+## [0.4.0] - 2026-12-23
+
+### Added — "stateless power-ups" (no server-side state, see D-014)
+- **`/metrics`**: Prometheus gauges (text format 0.0.4) computed per request — indexed repos, Zoekt health/ready, index stats, build age.
+- **`/opensearch.xml`**: OpenSearch 1.1 descriptor generated per request (template based on the request host) → add CodeSearch as a browser search engine.
+- **`app:doctor`**: one-command diagnostics — Zoekt binaries, sidecar health/ready, token pool ping (masked), `git ls-remote` reachability per repo, `data/` writability. Options `--skip-network`, `--timeout`.
+- **Saved searches**: `config/saved-searches.php` (+ gitignored `.local` variant) = versionable pinned queries; pages `/saved`, `/saved/{name}` (302), API `/api/saved`.
+- **Widget embed**: `/widget` + `/widget/search` as plain HTML (no JS/cookies), `X-Frame-Options: SAMEORIGIN` scoped to widget routes only.
+- 42 tests (99 total); matching EN doc pages.
+
+## [0.3.0] - 2026-12-23
+
+### Added — MCP server
+- **`app:mcp`**: built-in [Model Context Protocol](https://modelcontextprotocol.io) **stdio** server (JSON-RPC 2.0, protocol `2024-11-05`) — no extra port, no extra process, spawned on demand by the MCP client.
+- 7 tools: `search`, `repos`, `read_file`, `search_repos`, `add_repo`, `remove_repo`, `health` (mirrors the HTTP API surface).
+- Structured errors (`isError: true`) instead of crashes; logs on stderr only (stdout stays a clean protocol channel).
+- Full EN docs: `docs/guide/mcp.md` + Claude Desktop/Code client config; ADR D-013.
+- Unit tests (JSON-RPC handler in isolation) + functional tests (command + booted kernel).
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -38,6 +63,7 @@ at the repository root — the content below is kept in sync with it.
 - Deployment: single multi-stage Docker image, Docker Compose, Kubernetes (Zoekt as a **sidecar** of the same pod, hot shard reload via fsnotify).
 - Stateless app: `data/` (index + clones) is a disposable build artifact, rebuilt by `make rebuild`.
 
-[Unreleased]: https://github.com/FabienPapet/codesearch/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/FabienPapet/codesearch/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.1.0

@@ -112,6 +112,25 @@ On pod startup (empty volume), `app:build` runs automatically (`AUTOBUILD=1`).
 | `GET /healthz` | liveness probe (app + zoekt state) |
 | `GET /file?repo=…&path=…&line=…` | file viewer (from the index, falls back to the clone) |
 | `GET /file/raw?repo=…&path=…` | raw file content |
+| `GET /metrics` | Prometheus gauges (computed per request, no state) |
+| `GET /opensearch.xml` | OpenSearch 1.1 descriptor → browser search engine |
+| `GET /saved`, `GET /saved/{name}`, `GET /api/saved` | pinned queries from versionable config |
+| `GET /widget`, `GET /widget/search?q=…` | embeddable search widget (plain HTML) |
+
+CLI diagnostic: `php bin/console app:doctor` (Zoekt binaries, sidecar health, token ping, repo reachability, `data/` writability).
+
+## MCP server
+
+The same capabilities are exposed to AI assistants over **MCP** (Model Context
+Protocol, JSON-RPC 2.0 on stdio):
+
+```bash
+php bin/console app:mcp
+```
+
+7 tools: `search`, `repos`, `read_file`, `search_repos`, `add_repo`,
+`remove_repo`, `health`. Plug it into Claude Desktop / Code (or any MCP
+client) — see the [MCP guide](docs/guide/mcp.md).
 
 ## Configuration
 

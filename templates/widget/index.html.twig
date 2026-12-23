@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CodeSearch widget</title>
+    <style>
+        :root { color-scheme: dark; }
+        body { margin: 0; padding: 1rem; background: #0d1117; color: #e6edf3; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+        form { display: flex; gap: .5rem; margin-bottom: 1rem; }
+        input[type=search] { flex: 1; padding: .5rem .75rem; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; font: inherit; }
+        button { padding: .5rem 1rem; background: #238636; color: #fff; border: 0; border-radius: 6px; font: inherit; cursor: pointer; }
+        a { color: #58a6ff; }
+        .muted { color: #8b949e; }
+        textarea { width: 100%; box-sizing: border-box; background: #161b22; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: .5rem; font: inherit; }
+    </style>
+</head>
+<body>
+    <h1 style="font-size: 1.1rem;">CodeSearch</h1>
+
+    <form action="{{ path('search') }}" method="get" target="_blank" autocomplete="off">
+        <input type="search" name="q" value="{{ q }}" placeholder="texte, regex:…, repo:…, lang:…" autofocus>
+        <button type="submit">Search ↗</button>
+    </form>
+
+    <p class="muted small">
+        Embed this widget in any page:
+    </p>
+    <textarea rows="2" readonly onclick="this.select()">&lt;iframe src="{{ app.request.schemeAndHttpHost }}/widget/search?q=" width="100%" height="600" style="border:1px solid #30363d;border-radius:6px"&gt;&lt;/iframe&gt;</textarea>
+
+    <p class="muted small">
+        Full search UI: <a href="{{ path('search_home') }}" target="_blank">open CodeSearch ↗</a>
+    </p>
+</body>
+</html>

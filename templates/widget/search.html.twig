@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% if q %}{{ q }} — {% endif %}CodeSearch</title>
+    <style>
+        :root { color-scheme: dark; }
+        body { margin: 0; padding: .75rem; background: #0d1117; color: #e6edf3; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+        a { color: #58a6ff; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .file { margin: 0 0 1rem; }
+        .file-header { display: flex; gap: .5rem; align-items: baseline; background: #161b22; border: 1px solid #30363d; border-radius: 6px 6px 0 0; padding: .35rem .6rem; }
+        .badge { background: #1f6feb33; color: #79c0ff; border-radius: 10px; padding: 0 .5rem; font-size: 11px; }
+        .match { display: flex; gap: .6rem; padding: .1rem .6rem; border-left: 1px solid #30363d; border-right: 1px solid #30363d; }
+        .match:last-child { border-bottom: 1px solid #30363d; border-radius: 0 0 6px 6px; }
+        .lineno { color: #8b949e; min-width: 3.5em; text-align: right; user-select: none; }
+        mark { background: #d2992266; color: inherit; border-radius: 2px; }
+        .muted { color: #8b949e; }
+        .empty { padding: 1rem 0; }
+    </style>
+</head>
+<body>
+    {% if q == '' %}
+        <p class="muted empty">Add <code>?q=…</code> to the URL to see results. <a href="{{ path('widget') }}">Widget home</a></p>
+    {% elseif not result.ok %}
+        <p class="empty"><strong>Search engine unavailable:</strong> {{ result.error }}</p>
+    {% elseif filematches is empty %}
+        <p class="empty">No results for <code>{{ q }}</code>.</p>
+    {% else %}
+        {% for filematch in filematches %}
+            <section class="file">
+                <header class="file-header">
+                    <a href="{{ path('search', {q: 'repo:' ~ filematch.repo}) }}">{{ filematch.repo }}</a>
+                    <span class="muted">/</span>
+                    <a href="{{ path('file_view', {repo: filematch.repo, path: filematch.filename, line: filematch.matches is not empty ? filematch.matches[0].linenum : 0, q: q}) }}"><strong>{{ filematch.filename }}</strong></a>
+                    {% if filematch.language is defined and filematch.language %}
+                        <span class="badge">{{ filematch.language }}</span>
+                    {% endif %}
+                </header>
+                {% for match in filematch.matches %}
+                    <div class="match">
+                        <span class="lineno">{{ match.linenum }}</span>
+                        <code>
+                            {%- for fragment in match.fragments -%}
+                                {{ fragment.pre|escape }}<mark>{{ fragment.match|escape }}</mark>{{ fragment.post|escape }}
+                                {%- if not loop.last %} <span class="muted">…</span>{% endif -%}
+                            {%- endfor -%}
+                        </code>
+                    </div>
+                {% endfor %}
+            </section>
+        {% endfor %}
+    {% endif %}
+</body>
+</html>

@@ -16,6 +16,7 @@ parameters:
                 - src/Command
                 - src/Controller
                 - src/Service
+                - tests
         -
             message: '%Strict comparison using !== between .+ and .+ will always evaluate to true%'
             paths:
@@ -39,6 +40,13 @@ parameters:
                 - tests
         -
             message: '%Parameter #1 .+ of function array_key_first expects array, mixed given%'
+            paths:
+                - tests
+        -
+            # Assertions PHPUnit recevant des valeurs issues de json_decode()
+            # (mixed par nature) : meme logique que les ignores ci-dessus,
+            # restreint aux tests (voir D-012).
+            message: '%expects .+, mixed given%'
             paths:
                 - tests
         -

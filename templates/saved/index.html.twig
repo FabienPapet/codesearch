@@ -1,0 +1,46 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Requêtes sauvegardées — CodeSearch{% endblock %}
+
+{% block content %}
+    <h1>Requêtes sauvegardées</h1>
+
+    {% if notFound is defined and notFound %}
+        <div class="notice notice-error">
+            Requête sauvegardée inconnue : <code>{{ notFound }}</code>. Éditez <code>config/saved-searches.php</code> (ou <code>config/saved-searches.local.php</code>).
+        </div>
+    {% endif %}
+
+    {% if searches is empty %}
+        <div class="empty-state">
+            <p>Aucune requête sauvegardée.</p>
+            <p class="muted small">
+                Déclarez vos requêtes dans <code>config/saved-searches.php</code> (versionnable) ou
+                <code>config/saved-searches.local.php</code> (gitignoré) — voir <code>config/saved-searches.php.example</code>.
+            </p>
+        </div>
+    {% else %}
+        <table class="table">
+            <thead>
+                <tr><th>nom</th><th>requête</th><th>description</th><th></th></tr>
+            </thead>
+            <tbody>
+                {% for entry in searches %}
+                    <tr>
+                        <td><code>{{ entry.name }}</code></td>
+                        <td><code>{{ entry.query }}</code></td>
+                        <td>{{ entry.description }}</td>
+                        <td>
+                            <a class="btn btn-primary" href="{{ path('saved_run', {name: entry.name}) }}">lancer</a>
+                            <a class="btn" href="{{ path('search', {q: entry.query}) }}">aperçu</a>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% endif %}
+
+    <p class="muted small">
+        API JSON : <a href="{{ path('api_saved') }}">{{ path('api_saved') }}</a>
+    </p>
+{% endblock %}

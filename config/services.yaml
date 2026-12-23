@@ -23,12 +23,20 @@ services:
         arguments:
             $baseUrl: '%zoekt.base_url%'
 
+    # Recupere depuis le container par la commande app:mcp (stdio).
+    App\Service\McpServer:
+        public: true
+
     App\Service\RepoManager:
         arguments:
             $dataDir: '%app.data_dir%'
             $projectDir: '%kernel.project_dir%'
 
     App\Service\TokenPool:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\SavedSearchManager:
         arguments:
             $projectDir: '%kernel.project_dir%'
 

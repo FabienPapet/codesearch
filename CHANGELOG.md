@@ -6,6 +6,31 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+### Ajouté
+- **Serveur MCP** (`php bin/console app:mcp`) : Model Context Protocol (JSON-RPC 2.0 sur stdio) intégré à l'app Symfony — 7 tools (`search`, `repos`, `read_file`, `search_repos`, `add_repo`, `remove_repo`, `health`) utilisables depuis Claude Desktop / Code et tout client MCP. Docs : guide MCP (`docs/guide/mcp.md`), décision D-013.
+- Couverture de tests : unitaire (handler JSON-RPC sans kernel) + fonctionnel (processus `app:mcp` réel, tolère l'absence de Zoekt).
+
+## [0.4.0] - 2026-12-23
+
+### Ajouté — « stateless power-ups » (aucun état serveur, voir D-014)
+- **`/metrics`** : jauges Prometheus (text format 0.0.4) calculées à la volée — dépôts indexés, santé/ready Zoekt, stats d'index, âge du build.
+- **`/opensearch.xml`** : descripteur OpenSearch 1.1 généré par requête (template basé sur le host de la requête) → CodeSearch ajoutable comme moteur de recherche du navigateur.
+- **`app:doctor`** : diagnostic en une commande — binaires Zoekt, sidecar health/ready, ping des tokens du pool (masqué), atteignabilité `git ls-remote` de chaque dépôt, writabilité de `data/`. Options `--skip-network`, `--timeout`.
+- **Saved searches** : `config/saved-searches.php` (+ variante `.local` gitignorée) = requêtes épinglées **versionnables** ; pages `/saved`, `/saved/{name}` (302), API `/api/saved`.
+- **Widget embed** : `/widget` + `/widget/search` en HTML pur (sans JS/cookies), `X-Frame-Options: SAMEORIGIN` scopé aux routes widget.
+- 42 tests (total 99) ; pages de doc EN correspondantes.
+
+## [0.3.0] - 2026-12-23
+
+### Ajouté — serveur MCP
+- **`app:mcp`** : serveur [Model Context Protocol](https://modelcontextprotocol.io) **stdio** intégré à l'app (JSON-RPC 2.0, protocole `2024-11-05`) — aucun port, aucun processus supplémentaire, lancée à la demande par le client MCP.
+- 7 tools : `search`, `repos`, `read_file`, `search_repos`, `add_repo`, `remove_repo`, `health` (le surface miroir de l'API HTTP).
+- Erreurs structurées (`isError: true`) au lieu de crash ; logs sur stderr uniquement (stdout = canal protocole propre).
+- Doc EN complète : `docs/guide/mcp.md` + config client Claude Desktop/Code ; ADR D-013.
+- Tests unit (handler JSON-RPC en isolation) + fonctionnel (commande + kernel booté).
+
 ## [0.2.0] - 2026-12-23
 
 ### Ajouté
@@ -34,6 +59,7 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 - Déploiement : image Docker unique multi-stage, Docker Compose, Kubernetes (Zoekt en **sidecar** du même pod, hot-reload des shards via fsnotify).
 - App stateless : `data/` (index + clones) est un artefact de build jetable, reconstruit par `make rebuild`.
 
-[Unreleased]: https://github.com/FabienPapet/codesearch/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/FabienPapet/codesearch/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/FabienPapet/codesearch/releases/tag/v0.1.0

@@ -1,0 +1,28 @@
+<?php
+
+// Requêtes de recherche sauvegardées — EXEMPLES.
+//
+// Copiez ce fichier vers config/saved-searches.php (puis affinez), ou déposez
+// vos préférences personnelles dans config/saved-searches.local.php (gitignoré).
+//
+// Chaque entrée : ['name' => ..., 'query' => ..., 'description' => ...]
+//   - name    : identifiant court, utilisé dans /saved/{name} (pas d'espace)
+//   - query   : requête Zoekt (syntaxe : docs/guide/query-syntax)
+//   - description : texte affiché sur la page /saved
+
+return [
+    // 1. Fonctions Go : regex Go (zoekt utilise regexp/syntax).
+    ['name' => 'go-funcs', 'query' => 'lang:Go regex:func \\w+\\(', 'description' => 'Déclarations de fonctions Go'],
+
+    // 2. Notes de développement : TODO / FIXME / HACK / XXX.
+    ['name' => 'todo-fixme', 'query' => 'TODO|FIXME|HACK|XXX', 'description' => 'Dette technique éparpillée dans le code'],
+
+    // 3. Symbole : recherche par nom de symbole (ctags universel requis).
+    ['name' => 'sym-main', 'query' => 'sym:main', 'description' => 'Toutes les fonctions main()'],
+
+    // 4. Filtre par dépôt : restreindre à un ou plusieurs dépôts indexés.
+    ['name' => 'repo-zoekt', 'query' => 'repo:zoekt', 'description' => 'Tout le code du dépôt zoekt'],
+
+    // 5. Filtre par langage.
+    ['name' => 'lang-python', 'query' => 'lang:Python', 'description' => 'Tout le code Python indexé'],
+];

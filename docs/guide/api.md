@@ -126,3 +126,8 @@ curl 'http://127.0.0.1:8080/file/raw?repo=demo&path=src/Service/TokenPool.php'
 - `/file` renders a file with syntax highlighting; content is read from the Zoekt
   index when available, falling back to the on-disk shallow clone.
 - `/file/raw` returns the raw bytes of a file (used by the viewer and for download).
+
+## MCP server
+
+The same capabilities are exposed to AI assistants over MCP (stdio): search,
+file reading, repo management. See the [MCP guide](/guide/mcp).

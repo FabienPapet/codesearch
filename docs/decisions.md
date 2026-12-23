@@ -77,3 +77,20 @@ Release history: see the [Changelog](/changelog).
 **Context.** The app grew quickly (vibecoded loop); type safety had to be enforced mechanically, not by review. Level 9 is PHPStan's highest practical level for this codebase (strict types on all parameters/returns/properties).
 **Decision.** `phpstan/phpstan` at **level 9** (`phpstan.dist.neon`, paths `src` + `tests`) and `rector/rector` with prepared sets (dead code, code quality, coding style, type declarations). A dedicated CI job `static-analysis` runs `phpstan analyse` (GitHub error format) and `rector --dry-run` on every push/PR. `ignoreErrors` entries are used **only** for genuinely dynamic PHP values (`getenv()`, console options, `json_decode()`, `MockResponse`) and each entry is commented in the config. Composer scripts: `composer phpstan`, `composer rector`, `composer rector-dry`.
 **Consequences.** Type errors are caught before runtime; Rector keeps the codebase on modern idioms; the ignore list is small, documented and reviewed whenever it grows.
+
+## D-013 — MCP stdio server in the Symfony app
+
+**Context.** AI assistants (Claude Desktop / Code, any MCP client) need programmatic access to the code search engine. An HTTP MCP transport would add a port, auth and deployment surface for a single-user, stateless tool.
+**Decision.** `app:mcp` (src/Command/McpCommand.php) speaks **JSON-RPC 2.0 over stdio**: one request per line on stdin, one response per line on stdout, logs on stderr. The protocol dispatch lives in `App\Service\McpServer` (pure, kernel-free → unit-testable); the command boots the Symfony kernel and fetches the service from the container, reusing `ZoektClient` / `RepoManager` / `Indexer` / `TokenPool` as-is. Seven tools: `search`, `repos`, `read_file`, `search_repos`, `add_repo`, `remove_repo`, `health`. Tool failures return an MCP result with `isError: true`; JSON-RPC errors use the standard codes (-32700 / -32601 / -32602). Protocol version `2024-11-05`, serverInfo `codesearch/0.3.0`.
+**Consequences.** Zero-config for MCP clients (`command: php, args: [bin/console, app:mcp]`); stdout stays a clean protocol channel; no new dependency, no new port; the tool surface mirrors the HTTP API 1:1.
+
+## D-014 — v0.4.0 stateless power-ups: no server-side state, ever
+
+**Context.** The app's core constraint (D-001/D-003) is statelessness: config files are the source of truth and `data/` is disposable. New features (monitoring, browser integration, diagnostics, saved queries, embedding) had to respect it — no database, no session store, no server-persisted counters.
+**Decision.** Five features, all stateless by construction:
+1. **`/metrics`** — Prometheus text format (0.0.4). Every gauge is computed **per request** from live state (repo count via `RepoManager`, Zoekt health/ready, index stats, build age). No counter registry, no persistence: a Prometheus scrape is just another stateless read.
+2. **`/opensearch.xml`** — OpenSearch 1.1 descriptor generated per request, with the search template built from the **request's own host**, so one image works behind any domain without configuration.
+3. **`app:doctor`** — read-only diagnostics (binaries, sidecar health, token ping with masked output, `git ls-remote` reachability, `data/` writability). Exit code 0 ⇔ no failing check; nothing is written.
+4. **Saved searches** — `config/saved-searches.php` (+ optional gitignored `.local` variant): queries are **versionable config files**, like `repos.php`. `/saved`, `/saved/{name}` (302 → `/search?q=`) and `/api/saved` read them; deleting the file deletes the feature.
+5. **Widget embed** — `/widget` + `/widget/search` are plain HTML (no JS, no cookies); `X-Frame-Options: SAMEORIGIN` is scoped to the widget routes only, so the rest of the app is unaffected.
+**Consequences.** Every feature survives `rm -rf data/` and a redeploy; the whole surface is covered by unit/functional tests (99 total); Prometheus/OpenSearch integrations need zero CodeSearch-side configuration.
