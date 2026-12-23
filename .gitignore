@@ -1,0 +1,16 @@
+###> symfony/framework-bundle ###
+/.env.local
+/.env.local.php
+/.env.*.local
+/config/secrets/prod/prod.decrypt.private.php
+/public/bundles/
+/var/
+/vendor/
+###< symfony/framework-bundle ###
+
+###> codesearch ###
+# Artefacts de build (jetables, reconstruisibles) : index zoekt + clones git
+/data/
+# Dépôts ajoutés via l'interface web (fusionnés à config/repos.php)
+/config/repos.local.php
+###< codesearch ###

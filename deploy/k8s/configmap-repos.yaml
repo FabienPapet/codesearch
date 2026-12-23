@@ -1,0 +1,18 @@
+# Source de vérité des dépôts à indexer en K8s.
+# Modifier ce ConfigMap (kubectl edit configmap codesearch-repos ou apply -f)
+# puis redémarrer le deployment pour prendre en compte les changements :
+#   kubectl rollout restart deployment/codesearch
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: codesearch-repos
+  labels:
+    app: codesearch
+data:
+  repos.php: |
+    <?php
+    // Dépôts indexés par CodeSearch (source de vérité en K8s).
+    return [
+        // ['url' => 'https://github.com/sourcegraph/zoekt'],
+        // ['url' => 'https://gitlab.com/gitlab-org/gitlab', 'token_env' => 'GITLAB_TOKEN'],
+    ];

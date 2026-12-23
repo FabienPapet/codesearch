@@ -1,0 +1,133 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ q ?: 'Recherche' }} — CodeSearch{% endblock %}
+
+{% block content %}
+    {# ============================ Page d'accueil : hero + aide ============================ #}
+    {% if q == '' %}
+        <section class="hero">
+            <h1>Rechercher dans le code</h1>
+            <form class="searchbar" action="{{ path('search_home') }}" method="get" autocomplete="off">
+                <input type="search" name="q" id="q" placeholder='texte, regex:, repo:*, lang:php, sym:main, file:*.php…'
+                       value="" autofocus>
+                <button type="submit" class="btn btn-primary">Rechercher</button>
+            </form>
+
+            {% if indexedRepos is not empty %}
+                <div class="chips">
+                    {% for repo in indexedRepos %}
+                        {% set name = repo.name is defined ? repo.name : '' %}
+                        <button type="button" class="chip" data-q="repo:{{ name }}" title="Filtrer sur {{ name }}">
+                            {{ name }}
+                        </button>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <details class="help">
+                <summary>Syntaxe de requête (Zoekt)</summary>
+                <div class="help-grid">
+                    <div><code>motif</code><span>texte littéral (insensible à la casse par défaut)</span></div>
+                    <div><code>regex:patron.*</code><span>motif régulier Go</span></div>
+                    <div><code>repo:nom</code> <code>repo:a|b</code><span>restreindre à un ou plusieurs dépôts</span></div>
+                    <div><code>file:*.go</code> <code>f:test</code><span>chemin de fichier (glob ou sous-chaîne)</span></div>
+                    <div><code>lang:php</code><span>langage détecté (via ctags)</span></div>
+                    <div><code>sym:main</code><span>symbole (ctags universel requis)</span></div>
+                    <div><code>branch:main</code> <code>b:dev</code><span>branche indexée</span></div>
+                    <div><code>case:yes</code><span>FORCER la sensibilité à la casse</span></div>
+                    <div><code>-motif</code><span>négation</span></div>
+                    <div><code>a or b</code> <code>( … )</code><span>booléens et groupes</span></div>
+                    <div><code>"texte avec espaces"</code><span>chaîne littérale</span></div>
+                    <div><code>content:motif</code> <code>c:motif</code><span>force la recherche dans le contenu</span></div>
+                </div>
+            </details>
+
+            {% if configuredRepos is empty %}
+                <div class="empty-state">
+                    <p>Aucun dépôt configuré pour le moment.</p>
+                    <p><a class="btn" href="{{ path('repos_index') }}">Configurer des dépôts →</a></p>
+                </div>
+            {% else %}
+                <p class="muted small">
+                    {{ configuredRepos|length }} dépôt(s) configuré(s) —
+                    <a href="{{ path('repos_index') }}">gérer</a>
+                </p>
+            {% endif %}
+        </section>
+
+    {# ============================ Résultats ============================ #}
+    {% else %}
+        <form class="searchbar" action="{{ path('search_home') }}" method="get" autocomplete="off">
+            <input type="search" name="q" id="q" value="{{ q }}" autofocus>
+            <button type="submit" class="btn btn-primary">Rechercher</button>
+        </form>
+
+        {% if not result.ok %}
+            <div class="notice notice-error">
+                <strong>Moteur de recherche indisponible :</strong> {{ result.error }}
+                <div class="small muted">
+                   Zoekt écoute sur <code>{{ path('search_home') }}</code> côté sidecar — vérifiez <code>ZOEKT_ADDR</code> et que
+                    <code>zoekt-webserver</code> tourne (<code>app:serve</code> le lance en mode local).
+                </div>
+            </div>
+        {% else %}
+            {% set res = result.data.result ?? null %}
+            {% set filematches = res.filematches ?? [] %}
+            {% set stats = res.stats ?? {} %}
+
+            <div class="stats-bar">
+                <strong>{{ filematches|length }}</strong> fichier(s) ·
+                <strong>{{ stats.matchcount ?? 0 }}</strong> occurrence(s) ·
+                <strong>{{ ((res.duration ?? 0) / 1000000)|round(1) }}</strong> ms
+                <span class="muted small">— requête : <code>{{ q }}</code></span>
+            </div>
+
+            {% if filematches is empty %}
+                <div class="empty-state">
+                    <p>Aucun résultat pour <code>{{ q }}</code>.</p>
+                    <p class="muted small">Astuce : <code>regex:.*</code> liste tout, <code>repo:.*</code> liste les dépôts indexés.</p>
+                </div>
+            {% else %}
+                {% for filematch in filematches %}
+                    <section class="file-result">
+                        <header class="file-header">
+                            <a class="repo" href="{{ path('search_home', {q: 'repo:' ~ filematch.repo}) }}"
+                               title="Rechercher dans {{ filematch.repo }}">{{ filematch.repo }}</a>
+                            <span class="sep">/</span>
+                            <a class="filename" href="{{ path('file_view', {
+                                repo: filematch.repo,
+                                path: filematch.filename,
+                                line: filematch.matches is not empty ? filematch.matches[0].linenum : 0,
+                                q: q
+                            }) }}">{{ filematch.filename }}</a>
+                            {% if filematch.language is defined and filematch.language %}
+                                <span class="badge">{{ filematch.language }}</span>
+                            {% endif %}
+                            {% for branch in filematch.branches ?? [] %}
+                                <span class="badge badge-branch">{{ branch }}</span>
+                            {% endfor %}
+                        </header>
+
+                        {% for match in filematch.matches %}
+                            <div class="match">
+                                <span class="lineno">{{ match.linenum }}</span>
+                                <code class="line-code">
+                                    {%- for fragment in match.fragments -%}
+                                        {{ fragment.pre|escape }}<mark>{{ fragment.match|escape }}</mark>{{ fragment.post|escape }}
+                                        {%- if not loop.last %} <span class="muted">…</span> {% endif -%}
+                                    {%- endfor -%}
+                                </code>
+                            </div>
+                            {% if match.before is defined and match.before or match.after is defined and match.after %}
+                                <details class="context">
+                                    <summary>contexte (l.{{ match.linenum }})</summary>
+                                    <pre class="ctx">{{ match.before ?? '' }}{{ match.after ?? '' }}</pre>
+                                </details>
+                            {% endif %}
+                        {% endfor %}
+                    </section>
+                {% endfor %}
+            {% endif %}
+        {% endif %}
+    {% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+# Service d'exposition de l'application.
+# En local (minikube/kind) : minikube service codesearch, ou port-forward :
+#   kubectl port-forward svc/codesearch 8080:80
+apiVersion: v1
+kind: Service
+metadata:
+  name: codesearch
+  labels:
+    app: codesearch
+spec:
+  type: LoadBalancer
+  selector:
+    app: codesearch
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

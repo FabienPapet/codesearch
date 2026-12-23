@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ path }} — {{ repo }} — CodeSearch{% endblock %}
+
+{% block content %}
+    {% if error is defined and error %}
+        <div class="notice notice-error">{{ error }}</div>
+    {% endif %}
+
+    <div class="file-toolbar">
+        <a class="btn btn-sm" href="{{ path('search_home', q ? {q: q} : {}) }}">← retour à la recherche</a>
+        <span class="breadcrumb">
+            <a href="{{ path('search_home', {q: 'repo:' ~ repo}) }}">{{ repo }}</a>
+            <span class="sep">/</span>
+            <a href="{{ path('search_home', {q: 'file:' ~ path}) }}">{{ path }}</a>
+        </span>
+        <span class="spacer"></span>
+        {% if line > 0 %}<a class="btn btn-sm" href="#L{{ line }}">ligne {{ line }}</a>{% endif %}
+        <a class="btn btn-sm" href="{{ path('file_raw', {repo: repo, path: path}) }}">brut</a>
+        {% if source is defined %}<span class="muted small">source : {{ source }}</span>{% endif %}
+    </div>
+
+    {% if lines is not empty %}
+        <div class="code-view">
+            <table class="code-table">
+                <tbody>
+                {% for i, line_content in lines %}
+                    <tr class="code-line {{ (i + 1) == line ? 'highlight' : '' }}" id="L{{ i + 1 }}">
+                        <td class="gutter">{{ i + 1 }}</td>
+                        <td class="code-cell"><pre>{{ line_content|escape }}</pre></td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% elseif error is not defined or not error %}
+        <div class="empty-state"><p>Fichier vide ou introuvable.</p></div>
+    {% endif %}
+{% endblock %}

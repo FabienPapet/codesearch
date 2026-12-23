@@ -1,0 +1,15 @@
+.git
+.gitignore
+vendor
+var
+data
+node_modules
+.dockerignore
+Dockerfile
+docker-compose.yml
+Makefile
+README.md
+deploy
+tests
+*.md
+!composer.json

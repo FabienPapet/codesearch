@@ -1,0 +1,128 @@
+# Deployment CodeSearch — pattern SIDECAR : deux conteneurs du même pod
+# partagent un volume emptyDir pour l'index Zoekt.
+#
+#   - conteneur « app »   : Symfony (PHP 8.6) — interface web + indexation
+#                           (ZOEKT_SPAWN=0 : il n'orchestre PAS zoekt)
+#   - conteneur « zoekt » : zoekt-webserver (sidecar) — sert l'API de recherche
+#                           sur :6070, relu à chaud via fsnotify quand l'app
+#                           écrit de nouveaux shards dans le volume partagé.
+#
+# Application :  kubectl apply -f deploy/k8s/
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: codesearch
+  labels:
+    app: codesearch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: codesearch
+  template:
+    metadata:
+      labels:
+        app: codesearch
+    spec:
+      containers:
+        # ---------------- Conteneur applicatif (Symfony) ----------------
+        - name: app
+          image: codesearch:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ZOEKT_SPAWN
+              value: "0" # zoekt tourne dans le conteneur sidecar, pas en enfant
+            - name: ZOEKT_ADDR
+              value: "127.0.0.1:6070" # même pod => réseau partagé
+            - name: APP_HOST
+              value: "0.0.0.0"
+            - name: APP_PORT
+              value: "8080"
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: codesearch-secrets
+                  key: GITHUB_TOKEN
+                  optional: true
+            - name: GITLAB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: codesearch-secrets
+                  key: GITLAB_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: repos-config
+              mountPath: /app/config/repos.php
+              subPath: repos.php
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+
+        # ---------------- Sidecar Zoekt ----------------
+        - name: zoekt
+          image: codesearch:latest # même image : les deux binaires y sont
+          imagePullPolicy: IfNotPresent
+          command: ["zoekt-webserver"]
+          args:
+            - "-listen"
+            - "0.0.0.0:6070"
+            - "-index"
+            - "/data/zoekt-index"
+          ports:
+            - name: zoekt
+              containerPort: 6070
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: zoekt
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: zoekt
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+
+      volumes:
+        # Volume partagé entre les deux conteneurs : l'app écrit les shards,
+        # zoekt-webserver les recharge à chaud (watcher fsnotify).
+        - name: data
+          emptyDir: {}
+        # Source de vérité des dépôts, fournie par le ConfigMap ci-dessous.
+        - name: repos-config
+          configMap:
+            name: codesearch-repos
+            items:
+              - key: repos.php
+                path: repos.php

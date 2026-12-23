@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+parameters:
+
+    # Adresse du sidecar zoekt-webserver (meme pod en K8s -> 127.0.0.1)
+    zoekt.base_url: 'http://%env(ZOEKT_ADDR)%'
+
+    # Repertoire des artefacts de build (index zoekt + clones git).
+    # Entierement jetable : `make rebuild` le reconstruit de zero.
+    app.data_dir: '%kernel.project_dir%/data'
+
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            - '../src/Kernel.php'
+
+    App\Service\ZoektClient:
+        arguments:
+            $baseUrl: '%zoekt.base_url%'
+
+    App\Service\RepoManager:
+        arguments:
+            $dataDir: '%app.data_dir%'
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\GitManager:
+        arguments:
+            $reposDir: '%app.data_dir%/repos'

@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../vendor/symfony/twig-bundle/Loader/config/schema.json
+twig:
+    default_path: '%kernel.project_dir%/templates'
+
+when@test:
+    twig:
+        strict_variables: true

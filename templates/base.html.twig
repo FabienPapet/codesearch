@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}CodeSearch{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('assets/app.css') }}">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='0.9em' font-size='90'>🔍</text></svg>">
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="{{ path('search_home') }}">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>
+        CodeSearch
+    </a>
+    <nav class="nav">
+        <a href="{{ path('search_home') }}" class="{{ app.request.attributes.get('_route') in ['search_home', 'search'] ? 'active' : '' }}">Recherche</a>
+        <a href="{{ path('repos_index') }}" class="{{ app.request.attributes.get('_route') starts with 'repos' ? 'active' : '' }}">Dépôts</a>
+    </nav>
+    <div class="topbar-right">
+        <span class="zoekt-pill {{ zoektOnline is defined and zoektOnline ? 'ok' : 'ko' }}"
+              title="Zoekt {{ zoektOnline is defined and zoektOnline ? 'en ligne' : 'hors ligne' }}">
+            <span class="dot"></span> zoekt
+        </span>
+        {% if buildInfo is defined and buildInfo.build_id is defined %}
+            <span class="muted small" title="Dernier build : {{ buildInfo.built_at ?? '?' }}">build {{ buildInfo.build_id }}</span>
+        {% endif %}
+    </div>
+</header>
+
+{% if notice is defined and notice %}
+    {% set messages = {
+        'ajoute': 'Dépôt ajouté (config/repos.local.php). Synchronisez pour indexer.',
+        'supprime': 'Dépôt retiré (config locale + clone supprimé).',
+        'sync-ok': 'Synchronisation terminée.',
+        'error:url-invalide': 'URL de dépôt invalide (https:// ou git@ attendu).',
+        'error:ecriture-config': 'Impossible d’écrire config/repos.local.php (permissions ?).',
+        'error:suppression-impossible': 'Dépôt inconnu, ou défini dans config/repos.php (fichier source, à éditer à la main).',
+        'error:sync': 'La synchronisation a échoué — consultez les journaux du serveur.',
+    } %}
+    <div class="notice {{ notice starts with 'error' ? 'notice-error' : 'notice-ok' }}">
+        {{ messages[notice] ?? notice }}
+    </div>
+{% endif %}
+
+<main class="container">
+    {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+    CodeSearch — recherche de code auto-hébergée. Moteur : <a href="https://github.com/sourcegraph/zoekt" rel="noopener">Zoekt</a>.
+    Index jetable : <code>make rebuild</code> le reconstruit de zéro.
+</footer>
+
+<script src="{{ asset('assets/app.js') }}"></script>
+</body>
+</html>

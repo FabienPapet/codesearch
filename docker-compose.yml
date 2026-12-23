@@ -1,0 +1,24 @@
+services:
+  codesearch:
+    build: .
+    image: codesearch:latest
+    container_name: codesearch
+    ports:
+      - "8080:8080"
+    environment:
+      # Mode local : zoekt-webserver est lancé en enfant par app:serve.
+      ZOEKT_SPAWN: "1"
+      ZOEKT_ADDR: "127.0.0.1:6070"
+      APP_HOST: "0.0.0.0"
+      APP_PORT: "8080"
+      # Tokens optionnels pour les dépôts privés :
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      GITLAB_TOKEN: "${GITLAB_TOKEN:-}"
+      GITLAB_URL: "${GITLAB_URL:-https://gitlab.com}"
+    volumes:
+      # Artefacts de build jetables (index zoekt + clones git) : montés depuis l'hôte
+      # pour survivre aux recréations du conteneur.
+      - ./data:/app/data
+      # Source de vérité des dépôts (lecture seule dans le conteneur) :
+      - ./config/repos.php:/app/config/repos.php:ro
+    restart: unless-stopped

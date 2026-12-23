@@ -1,0 +1,94 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Dépôts — CodeSearch{% endblock %}
+
+{% block content %}
+    <h1>Dépôts</h1>
+
+    <div class="two-cols">
+        <section class="panel">
+            <h2>Dépôts configurés <span class="muted small">({{ rows|length }})</span></h2>
+
+            {% if rows is empty %}
+                <div class="empty-state">
+                    <p>Aucun dépôt configuré.</p>
+                    <p class="muted small">La source de vérité est <code>config/repos.php</code> (fichier versionné).
+                        Les dépôts ajoutés via le formulaire atterrissent dans <code>config/repos.local.php</code> (gitignoré).</p>
+                </div>
+            {% else %}
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th>slug</th>
+                        <th>fournisseur</th>
+                        <th>url</th>
+                        <th>branche</th>
+                        <th>commit</th>
+                        <th>clone</th>
+                        <th>actions</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in rows %}
+                        <tr>
+                            <td><code>{{ row.slug }}</code></td>
+                            <td><span class="badge">{{ row.entry.provider }}</span></td>
+                            <td class="url-cell"><a href="{{ row.entry.url }}" rel="noopener" target="_blank">{{ row.entry.url }}</a></td>
+                            <td>{{ row.entry.branch ?? 'défaut' }}</td>
+                            <td><code>{{ row.commit ?: '—' }}</code></td>
+                            <td>{{ row.cloneExists ? '<span class="ok-text">oui</span>' : '<span class="muted">non</span>'|raw }}</td>
+                            <td class="actions-cell">
+                                <form method="post" action="{{ path('repos_sync') }}" class="inline-form">
+                                    <input type="hidden" name="slug" value="{{ row.slug }}">
+                                    <button type="submit" class="btn btn-sm" title="git fetch + re-indexation">sync</button>
+                                </form>
+                                {% if row.entry.source == 'repos.local.php' %}
+                                    <form method="post" action="{{ path('repos_remove') }}" class="inline-form"
+                                          onsubmit="return confirm('Retirer {{ row.slug }} de la config locale ?')">
+                                        <input type="hidden" name="slug" value="{{ row.slug }}">
+                                        <button type="submit" class="btn btn-sm btn-danger" title="Retirer (config locale + clone)">retirer</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+
+            {% if buildInfo.build_id is defined %}
+                <p class="muted small">
+                    Dernier build : <code>{{ buildInfo.build_id }}</code> ({{ buildInfo.built_at ?? '?' }}, mode {{ buildInfo.mode ?? '?' }})
+                </p>
+            {% endif %}
+        </section>
+
+        <section class="panel">
+            <h2>Ajouter un dépôt</h2>
+            <form method="post" action="{{ path('repos_add') }}" class="add-form">
+                <label>URL du dépôt
+                    <input type="url" name="url" placeholder="https://github.com/owner/repo" required>
+                </label>
+                <label>Branche <span class="muted small">(optionnel)</span>
+                    <input type="text" name="branch" placeholder="défaut : HEAD">
+                </label>
+                <label>Variable d'environnement du token <span class="muted small">(optionnel)</span>
+                    <input type="text" name="token_env" list="token-envs" placeholder="GITHUB_TOKEN">
+                    <datalist id="token-envs">
+                        <option value="GITHUB_TOKEN"></option>
+                        <option value="GITLAB_TOKEN"></option>
+                    </datalist>
+                </label>
+                <button type="submit" class="btn btn-primary">Ajouter</button>
+            </form>
+
+            <h2 style="margin-top:1.5rem">Explorer</h2>
+            <div class="browse">
+                <input type="search" id="browse-q" placeholder="chercher un dépôt public…">
+                <button type="button" class="btn" data-provider="github">GitHub</button>
+                <button type="button" class="btn" data-provider="gitlab">GitLab</button>
+            </div>
+            <ul id="browse-results" class="browse-results"></ul>
+        </section>
+    </div>
+{% endblock %}
