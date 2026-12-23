@@ -13,22 +13,24 @@ namespace App\Service;
  */
 final class RepoManager
 {
-    /** @var array<string, array>|null */
+    /** @var array<string, array<string, mixed>>|null */
     private ?array $repos = null;
 
     public function __construct(
         private readonly string $dataDir,
         private readonly string $projectDir,
+        private readonly ?string $localFileOverride = null,
     ) {
     }
 
-    /** @return array<string, array> depots configures, indexes par slug */
+    /** @return array<string, array<string, mixed>> depots configures, indexes par slug */
     public function repos(): array
     {
         if ($this->repos !== null) {
             return $this->repos;
         }
 
+        /** @var array<string, array<string, mixed>> $repos */
         $repos = [];
         foreach ($this->configFiles() as $file) {
             if (!is_readable($file)) {
@@ -39,12 +41,17 @@ final class RepoManager
                 continue;
             }
             foreach ($list as $entry) {
-                if (!is_array($entry) || empty($entry['url'])) {
+                if (!is_array($entry)) {
                     continue;
                 }
-                $entry['url'] = (string) $entry['url'];
-                $entry['slug'] = strtolower((string) ($entry['name'] ?? self::slugForUrl($entry['url'])));
-                $entry['provider'] = self::providerForUrl($entry['url']);
+                $url = $entry['url'] ?? null;
+                if (!is_string($url) || $url === '') {
+                    continue;
+                }
+                $name = $entry['name'] ?? null;
+                $entry['url'] = $url;
+                $entry['slug'] = strtolower(is_string($name) && $name !== '' ? $name : self::slugForUrl($url));
+                $entry['provider'] = self::providerForUrl($url);
                 $entry['source'] = basename($file);
                 $repos[$entry['slug']] = $entry;
             }
@@ -53,22 +60,34 @@ final class RepoManager
         return $this->repos = $repos;
     }
 
+    /** @return array<string, mixed>|null */
     public function repo(string $slug): ?array
     {
         return $this->repos()[$slug] ?? null;
     }
 
-    /** Ajoute un depot au fichier local (config/repos.local.php). */
+    /**
+     * Ajoute un depot au fichier local (config/repos.local.php).
+     *
+     * @param array<string, mixed> $entry
+     */
     public function addLocalRepo(array $entry): void
     {
         $file = $this->localFile();
-        $entry['url'] = (string) ($entry['url'] ?? '');
-        $entry['slug'] = strtolower((string) ($entry['name'] ?? self::slugForUrl($entry['url'])));
+        $url = $entry['url'] ?? '';
+        $entry['url'] = is_string($url) ? $url : '';
+        $name = $entry['name'] ?? null;
+        $entry['slug'] = strtolower(is_string($name) && $name !== '' ? $name : self::slugForUrl($entry['url']));
         $entry['provider'] = self::providerForUrl($entry['url']);
 
-        $existing = is_readable($file) ? (require $file) : [];
-        if (!is_array($existing)) {
-            $existing = [];
+        $existing = [];
+        if (is_readable($file)) {
+            $loaded = require $file;
+            if (is_array($loaded)) {
+                foreach ($loaded as $slug => $loadedEntry) {
+                    $existing[(string) $slug] = is_array($loadedEntry) ? $loadedEntry : [];
+                }
+            }
         }
         $existing[$entry['slug']] = $entry;
         $this->repos = null;
@@ -89,7 +108,7 @@ final class RepoManager
         }
         unset($existing[$slug]);
         $this->repos = null;
-        $this->writeLocalFile($file, $existing);
+        $this->writeLocalFile($file, self::stringKeyed($existing));
         return true;
     }
 
@@ -126,18 +145,21 @@ final class RepoManager
         return $this->dataDir . '/build-info.json';
     }
 
+    /** @return array<string, mixed> */
     public function buildInfo(): array
     {
         $file = $this->buildInfoPath();
         if (is_readable($file)) {
             $info = json_decode((string) file_get_contents($file), true);
             if (is_array($info)) {
-                return $info;
+                return self::stringKeyed($info);
             }
         }
+
         return [];
     }
 
+    /** @param array<string, mixed> $info */
     public function writeBuildInfo(array $info): void
     {
         if (!is_dir($this->dataDir)) {
@@ -150,17 +172,28 @@ final class RepoManager
 
     public static function slugForUrl(string $url): string
     {
-        $url = preg_replace('#^(https?|ssh|git)://#', '', $url);
-        $url = preg_replace('#^git@#', '', $url);
-        $url = preg_replace('#[/:]#', '_', $url);
-        $url = preg_replace('#\.git$#', '', $url);
-        $url = preg_replace('#_+#', '_', $url);
-        return strtolower(trim((string) $url, '_'));
+        $url = self::pregReplace('#^(https?|ssh|git)://#i', '', $url);
+        $url = self::pregReplace('#^git@#i', '', $url);
+        $url = self::pregReplace('#[/:]#', '_', $url);
+        $url = self::pregReplace('#\.git$#i', '', $url);
+        $url = self::pregReplace('#_+#', '_', $url);
+
+        return strtolower(trim($url, '_'));
     }
+
 
     public static function providerForUrl(string $url): string
     {
-        $host = parse_url($url, PHP_URL_HOST) ?? '';
+        $host = parse_url($url, PHP_URL_HOST);
+        if (!is_string($host) || $host === '') {
+            // Format scp-like (git@github.com:owner/repo) : parse_url ne
+            // renvoie pas de host ; on extrait le host avant les ':'
+            if (preg_match('#^git@([^:/]+)#', $url, $m) === 1) {
+                $host = $m[1];
+            }
+        }
+        $host = (string) $host;
+
         return match (true) {
             str_contains($host, 'github') => 'github',
             str_contains($host, 'gitlab') => 'gitlab',
@@ -175,10 +208,37 @@ final class RepoManager
             return $url;
         }
         $user = str_contains($url, 'github') ? 'x-access-token' : 'oauth2';
-        return preg_replace('#^https://#', 'https://' . $user . ':' . $token . '@', $url, 1);
+
+        return self::pregReplace('#^https://#', 'https://' . $user . ':' . $token . '@', $url, 1);
     }
 
     // ---------------------------------------------------------------- interne
+    /**
+     * preg_replace sans surprise : le motif est interne au code, un null
+     * (impossible ici) retomberait sur la chaine d'origine.
+     */
+    private static function pregReplace(string $pattern, string $replacement, string $subject, int $limit = -1): string
+    {
+        return preg_replace($pattern, $replacement, $subject, $limit) ?? $subject;
+    }
+
+    /**
+     * Force les cles d'un tableau charge depuis un fichier config en string
+     * (PHPStan ne peut pas connaitre la structure du fichier require).
+     *
+     * @param array<array-key, mixed> $array
+     *
+     * @return array<string, mixed>
+     */
+    private static function stringKeyed(array $array): array
+    {
+        $out = [];
+        foreach ($array as $key => $value) {
+            $out[(string) $key] = $value;
+        }
+
+        return $out;
+    }
 
     /** @return list<string> */
     private function configFiles(): array
@@ -191,17 +251,20 @@ final class RepoManager
 
     private function localFile(): string
     {
-        return $this->projectDir . '/config/repos.local.php';
+        return $this->localFileOverride ?? $this->projectDir . '/config/repos.local.php';
     }
 
-    /** @param array<string, array> $repos */
+    /** @param array<string, mixed> $repos */
     private function writeLocalFile(string $file, array $repos): void
     {
         $export = [];
-        foreach ($repos as $entry) {
-            $export[] = [
-                'url' => $entry['url'],
-                'name' => $entry['slug'],
+        foreach ($repos as $slug => $entry) {
+            // Clé = slug (minuscules) : c'est ce que removeLocalRepo() recherche.
+            // Écrire une liste (clés numériques) rend la suppression impossible.
+            $slugKey = strtolower(is_string($entry['slug'] ?? null) ? $entry['slug'] : (string) $slug);
+            $export[$slugKey] = [
+                'url' => is_string($entry['url'] ?? null) ? $entry['url'] : '',
+                'name' => $slugKey,
                 'token_env' => $entry['token_env'] ?? null,
                 'branch' => $entry['branch'] ?? null,
             ];

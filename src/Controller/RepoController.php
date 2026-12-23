@@ -20,7 +20,7 @@ final class RepoController extends AbstractController
     {
         $indexed = [];
         foreach ($zoekt->repos() as $repo) {
-            $name = is_array($repo) ? (strtolower((string) ($repo['name'] ?? '')) ?: null) : null;
+            $name = strtolower((string) ($repo['name'] ?? '')) ?: null;
             if ($name !== null) {
                 $indexed[$name] = $repo;
             }

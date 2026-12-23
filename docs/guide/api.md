@@ -1,0 +1,128 @@
+# API
+
+All JSON endpoints return a normalized envelope. Zoekt's Go structs use
+Capitalized keys (`Result`, `FileMatches`, …); `ZoektClient::lowerKeys`
+recursively lowercases every key on receipt, so the rest of the app (and your
+integration) only ever sees lowercase keys.
+
+## Routes
+
+| Route | Description |
+|---|---|
+| `GET /api/search?q=…&num=50&ctx=0` | Search (normalized JSON, lowercase keys) |
+| `GET /api/repos` | Indexed repositories (Zoekt stats) |
+| `GET /api/browse?provider=github\|gitlab&q=…` | GitHub/GitLab exploration (requires a token for private repos) |
+| `GET /healthz` | Liveness probe (app + zoekt state) |
+| `GET /file?repo=…&path=…&line=…` | File viewer (from the index, falls back to the clone) |
+| `GET /file/raw?repo=…&path=…` | Raw file content |
+
+## Search
+
+```bash
+curl 'http://127.0.0.1:8080/api/search?q=repo:demo%20TokenPool&num=50&ctx=0'
+```
+
+```json
+{
+  "ok": true,
+  "error": null,
+  "q": "repo:demo TokenPool",
+  "data": {
+    "stats": { "reply": { "stat": [{ "repo": "demo", "count": 12 }] } },
+    "repos": [ { "repo": { "name": "demo", "branches": [{ "name": "main" }] } } ],
+    "sha": { "repo": { "name": "demo", "sha": ["abc123"] } },
+    "files": [ { "name": "src/Service/TokenPool.php", "repo": "demo", "language": "php" } ],
+    "matchcount": 12,
+    "content": []
+  }
+}
+```
+
+Parameters:
+
+| Param | Default | Notes |
+|---|---|---|
+| `q` | — | **Required.** Zoekt query (see [Query Syntax](/guide/query-syntax)) |
+| `num` | `50` | Max results (clamped to 1–200) |
+| `ctx` | `0` | Lines of context around each match (clamped to 0–10) |
+
+Errors return HTTP 400 (missing `q`) or 502 with `{"ok": false, "error": "…"}`
+when Zoekt is unreachable or returns an invalid response.
+
+## Repositories
+
+```bash
+curl http://127.0.0.1:8080/api/repos
+```
+
+```json
+{
+  "ok": true,
+  "repos": [
+    {
+      "name": "demo",
+      "indexTimestamp": 1766452800,
+      "indexError": null,
+      "branch": "main"
+    }
+  ]
+}
+```
+
+Returns the indexed repositories with Zoekt stats (index timestamp, errors).
+
+## Browse (GitHub / GitLab)
+
+Powers the "add a repository" form; searches repositories on a provider.
+
+```bash
+curl 'http://127.0.0.1:8080/api/browse?provider=github&q=zoekt'
+```
+
+```json
+{
+  "ok": true,
+  "provider": "github",
+  "items": [
+    {
+      "name": "zoekt",
+      "full_name": "sourcegraph/zoekt",
+      "url": "https://github.com/sourcegraph/zoekt.git",
+      "description": "Zoekt, a fast GitHub-like code search engine",
+      "stars": 6000
+    }
+  ]
+}
+```
+
+- `provider` is `github` or `gitlab` (self-hosted instances via `GITLAB_URL`).
+- An empty `q` falls back to a sensible default (e.g. `stars:>=1000` on GitHub).
+- Authentication uses the [token pool](/guide/configuration#token-pool-configtokenphp-v020)
+  with retry/failover on 403/429.
+
+## Health
+
+```bash
+curl http://127.0.0.1:8080/healthz
+```
+
+```json
+{
+  "ok": true,
+  "zoekt": { "ok": true }
+}
+```
+
+Liveness probe reporting both the app and the Zoekt webserver state. Used by
+Kubernetes probes and `docker compose` health checks.
+
+## File viewer & raw content
+
+```bash
+curl 'http://127.0.0.1:8080/file?repo=demo&path=src/Service/TokenPool.php&line=109'
+curl 'http://127.0.0.1:8080/file/raw?repo=demo&path=src/Service/TokenPool.php'
+```
+
+- `/file` renders a file with syntax highlighting; content is read from the Zoekt
+  index when available, falling back to the on-disk shallow clone.
+- `/file/raw` returns the raw bytes of a file (used by the viewer and for download).

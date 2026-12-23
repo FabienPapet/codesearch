@@ -1,56 +1,66 @@
 # CodeSearch
 
-Moteur de recherche de code auto-hébergé — équivalent de [Sourcebot](https://sourcebot.dev) — construit sur
-**Zoekt** (le moteur de recherche de code de Sourcegraph) avec un frontend **Symfony 8.2 / PHP 8.6** refait maison.
+[![CI](https://github.com/FabienPapet/codesearch/actions/workflows/ci.yml/badge.svg)](https://github.com/FabienPapet/codesearch/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/FabienPapet/codesearch)](https://github.com/FabienPapet/codesearch/releases)
 
-- **Recherche** : texte, regex, filtres `repo:` / `file:` / `lang:` / `sym:` / `branch:`, négation, booléens.
-- **Dépôts** : GitHub, GitLab, ou n'importe quel dépôt git (URL https/git/ssh/file).
-- **Stateless** : la config (`config/repos.php`) est la source de vérité ; `data/` (index + clones) est un
-  artefact de build jetable que `make rebuild` recrée de zéro, sans cache.
-- **Déploiement** : local (PHP), Docker Compose, ou **Kubernetes en pattern sidecar** (Zoekt dans un
-  conteneur voisin du pod, index partagé via volume, rechargement à chaud).
+> 🔮 **This repo is 100% vibecoded with Qwen4 (self-hosted).**
+
+Self-hosted code search engine — a [Sourcebot](https://sourcebot.dev) equivalent — built on
+**Zoekt** (the code search engine behind Sourcegraph) with a hand-made **Symfony 8.2 / PHP 8.6** frontend.
+
+- **Search**: text, regex, `repo:` / `file:` / `lang:` / `sym:` / `branch:` filters, negation, booleans.
+- **Repositories**: GitHub, GitLab, or any git repo (https/git/ssh/file URL).
+- **Stateless**: the config (`config/repos.php`) is the source of truth; `data/` (index + clones) is a
+  disposable build artifact that `make rebuild` recreates from scratch, no cache.
+- **Deployment**: local (PHP), Docker Compose, or **Kubernetes in sidecar pattern** (Zoekt in a
+  sibling container of the pod, shared index volume, hot reload).
+
+**Documentation:** the full docs site lives in [`docs/`](docs/) (VitePress) — run `make docs-dev`
+locally, or see the [GitHub Pages site](https://fabienpapet.github.io/codesearch/). Architecture
+decisions: [docs/decisions.md](docs/decisions.md).
 
 ## Architecture
 
 ```
-┌────────────────────────────── Pod K8s ──────────────────────────────┐
+┌────────────────────────────── K8s Pod ───────────────────────────────┐
 │                                                                     │
-│  ┌── conteneur « app » ──────────┐   ┌── conteneur « zoekt » ────┐ │
-│  │ Symfony 8.2 (PHP 8.6)         │   │ zoekt-webserver :6070     │ │
-│  │  • interface web (Twig)        │   │  • API /search?format=json│ │
-│  │  • app:build / app:sync        │   │  • /print (fichiers bruts)│ │
-│  │  • clones git + indexation     │   │  • watcher fsnotify        │ │
-│  └───────────────┬────────────────┘   └───────────┬────────────────┘ │
-│                  │  écrit les shards               │  les relit à chaud
+│  ┌── "app" container ──────────┐   ┌── "zoekt" container ────┐     │
+│  │ Symfony 8.2 (PHP 8.6)      │   │ zoekt-webserver :6070    │     │
+│  │  • web UI (Twig)            │   │  • /search?format=json   │     │
+│  │  • app:build / app:sync     │   │  • /print (raw files)    │     │
+│  │  • git clones + indexing     │   │  • fsnotify watcher       │     │
+│  └───────────────┬──────────────┘   └───────────┬───────────────┘     │
+│                  │ writes shards                  │ hot-reloads them
 │                  ▼                                 ▼               │
-│            volume emptyDir « data » (/app/data ⇄ /data)              │
-│            ├── zoekt-index/   (shards Zoekt)                          │
-│            ├── repos/         (clones git peu profonds)                 │
-│            └── build-info.json                                          │
+│            emptyDir volume "data" (/app/data ⇄ /data)               │
+│            ├── zoekt-index/   (Zoekt shards)                        │
+│            ├── repos/         (shallow git clones)                    │
+│            └── build-info.json                                        │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-En local / Docker Compose, un seul conteneur : `app:serve` lance `zoekt-webserver` en processus enfant
-(`ZOEKT_SPAWN=1`). En K8s, le sidecar tourne séparément (`ZOEKT_SPAWN=0`) et l'app le joint via
-`127.0.0.1:6070` (réseau du pod).
+Locally / in Docker Compose, a single container: `app:serve` launches `zoekt-webserver` as a child
+process (`ZOEKT_SPAWN=1`). In K8s, the sidecar runs separately (`ZOEKT_SPAWN=0`) and the app reaches
+it via `127.0.0.1:6070` (pod network).
 
-## Démarrage rapide
+## Quick start
 
-### Prérequis
+### Prerequisites
 
-- PHP ≥ 8.4 (8.6 testé), Composer, git
-- Binaires Zoekt : `go install github.com/sourcegraph/zoekt/cmd/zoekt-webserver@latest` et
-  `.../zoekt-git-index@latest` (installés dans `~/go/bin`, trouvés automatiquement)
-- Pour la recherche de symboles `sym:` : `brew install ctags` (ou `universal-ctags` sous Debian/Ubuntu —
-  le ctags BSD de macOS indexe peu de langages)
+- PHP ≥ 8.4 (8.6 tested), Composer, git
+- Zoekt binaries: `go install github.com/sourcegraph/zoekt/cmd/zoekt-webserver@latest` and
+  `.../zoekt-git-index@latest` (installed in `~/go/bin`, found automatically)
+- For symbol search `sym:`: `brew install ctags` (or `universal-ctags` on Debian/Ubuntu —
+  macOS's BSD ctags indexes very few languages)
 
 ### Local
 
 ```bash
 make install          # composer install
-# éditez config/repos.php (ou ajoutez des dépôts via l'interface /repos)
-make build            # clone + indexation Zoekt (incrémental)
-make dev              # http://127.0.0.1:8080  (zoekt-webserver lancé en enfant)
+# edit config/repos.php (or add repos via the /repos web UI)
+make build            # clone + Zoekt indexing (incremental)
+make dev              # http://127.0.0.1:8080  (zoekt-webserver spawned as child)
 ```
 
 ### Docker Compose
@@ -63,73 +73,103 @@ make docker-up        # http://localhost:8080
 ### Kubernetes (sidecar)
 
 ```bash
-make docker-build                      # image codesearch:latest (à pousser vers votre registry)
-# éditez deploy/k8s/configmap-repos.yaml (dépôts à indexer)
-# créez les secrets si dépôts privés :
+make docker-build                      # codesearch:latest image (push to your registry)
+# edit deploy/k8s/configmap-repos.yaml (repos to index)
+# create secrets if private repos:
 kubectl create secret generic codesearch-secrets \
   --from-literal=GITHUB_TOKEN=ghp_xxx --from-literal=GITLAB_TOKEN=glpat-xxx
 make k8s-deploy
-kubectl port-forward svc/codesearch 8080:80   # puis http://localhost:8080
+kubectl port-forward svc/codesearch 8080:80   # then http://localhost:8080
 ```
 
-Le volume `emptyDir` est partagé entre les deux conteneurs : l'app écrit les shards dans `/app/data/zoekt-index`,
-le sidecar `zoekt-webserver` les détecte à chaud (fsnotify) — **aucun redémarrage du sidecar nécessaire**.
-Au démarrage d'un pod (volume vide), `app:build` est lancé automatiquement (`AUTOBUILD=1`).
+The `emptyDir` volume is shared between the two containers: the app writes shards to `/app/data/zoekt-index`,
+the `zoekt-webserver` sidecar detects them hot (fsnotify) — **no sidecar restart needed**.
+On pod startup (empty volume), `app:build` runs automatically (`AUTOBUILD=1`).
 
-## Syntaxe de requête (Zoekt)
+## Query syntax (Zoekt)
 
-| Requête | Effet |
+| Query | Effect |
 |---|---|
-| `motif` | texte littéral (insensible à la casse par défaut) |
-| `regex:patron.*` | motif régulier (syntaxe Go) |
-| `repo:nom`, `repo:a\|b` | restreindre à un/des dépôts |
-| `file:*.go`, `f:test` | chemin de fichier (glob ou sous-chaîne) |
-| `lang:php` | langage détecté |
-| `sym:main` | symbole (nécessite universal-ctags) |
-| `branch:main`, `b:dev` | branche indexée |
-| `case:yes` | forcer la sensibilité à la casse |
-| `-motif` | négation |
-| `a or b`, `( … )` | booléens |
-| `"texte avec espaces"` | chaîne littérale |
+| `pattern` | literal text (case-insensitive by default) |
+| `regex:pattern.*` | regular expression (Go syntax) |
+| `repo:name`, `repo:a\|b` | restrict to one or several repos |
+| `file:*.go`, `f:test` | file path (glob or substring) |
+| `lang:php` | detected language |
+| `sym:main` | symbol (requires universal-ctags) |
+| `branch:main`, `b:dev` | indexed branch |
+| `case:yes` | force case sensitivity |
+| `-pattern` | negation |
+| `a or b`, `( … )` | booleans |
+| `"text with spaces"` | literal string |
 
 ## API
 
 | Route | Description |
 |---|---|
-| `GET /api/search?q=…&num=50&ctx=0` | recherche (JSON normalisé, clés en minuscules) |
-| `GET /api/repos` | dépôts indexés (stats Zoekt) |
-| `GET /api/browse?provider=github\|gitlab&q=…` | exploration GitHub/GitLab (nécessite un token) |
-| `GET /healthz` | sonde de vivacité (app + état zoekt) |
-| `GET /file?repo=…&path=…&line=…` | visionneuse de fichier (depuis l'index, repli sur le clone) |
-| `GET /file/raw?repo=…&path=…` | contenu brut d'un fichier |
+| `GET /api/search?q=…&num=50&ctx=0` | search (normalized JSON, lowercase keys) |
+| `GET /api/repos` | indexed repositories (Zoekt stats) |
+| `GET /api/browse?provider=github\|gitlab&q=…` | GitHub/GitLab exploration (requires a token) |
+| `GET /healthz` | liveness probe (app + zoekt state) |
+| `GET /file?repo=…&path=…&line=…` | file viewer (from the index, falls back to the clone) |
+| `GET /file/raw?repo=…&path=…` | raw file content |
 
 ## Configuration
 
-| Variable | Rôle | Défaut |
+| Variable | Role | Default |
 |---|---|---|
-| `ZOEKT_ADDR` | adresse du sidecar zoekt-webserver | `127.0.0.1:6070` |
-| `ZOEKT_SPAWN` | `1` : app:serve lance zoekt en enfant ; `0` : sidecar externe | `1` |
-| `ZOEKT_INDEX_BIN` / `ZOEKT_WEBSERVER_BIN` | binaires Zoekt hors PATH | `~/go/bin`, puis PATH |
-| `GITHUB_TOKEN` / `GITLAB_TOKEN` | accès aux dépôts privés | — |
-| `GITLAB_URL` | instance GitLab auto-hébergée | `https://gitlab.com` |
-| `APP_HOST` / `APP_PORT` | serveur web | `127.0.0.1` / `8080` |
-| `AUTOBUILD` | `1` : build auto au démarrage si index vide | `1` |
+| `ZOEKT_ADDR` | address of the zoekt-webserver sidecar | `127.0.0.1:6070` |
+| `ZOEKT_SPAWN` | `1`: app:serve spawns zoekt as child; `0`: external sidecar | `1` |
+| `ZOEKT_INDEX_BIN` / `ZOEKT_WEBSERVER_BIN` | Zoekt binaries off PATH | `~/go/bin`, then PATH |
+| `GITHUB_TOKEN` / `GITLAB_TOKEN` | access to private repos | — |
+| `GITHUB_TOKENS` / `GITLAB_TOKENS` | **multiple** keys (CSV): round-robin pool, auto-failover on 403/429 rate limits | — |
+| `GITLAB_URL` | self-hosted GitLab instance | `https://gitlab.com` |
+| `APP_HOST` / `APP_PORT` | web server | `127.0.0.1` / `8080` |
+| `AUTOBUILD` | `1`: auto-build at startup if index empty | `1` |
 
-Les dépôts sont déclarés dans **`config/repos.php`** (fichier versionné, source de vérité). Les dépôts ajoutés
-via l'interface web atterrissent dans `config/repos.local.php` (gitignoré). En K8s, la source de vérité est le
-ConfigMap `codesearch-repos`.
+Repositories are declared in **`config/repos.php`** (versioned file, source of truth). Repos added
+via the web UI land in `config/repos.local.php` (gitignored). In K8s, the source of truth is the
+`codesearch-repos` ConfigMap.
 
-## Stateless par conception
+API keys can also be declared per provider type in **`config/tokens.php`** (gitignored, template in
+`config/tokens.php.example`): a `[provider => [keys…]]` array, merged with the `<PROVIDER>_TOKENS`
+/ `<PROVIDER>_TOKEN` env vars by `TokenPool` (round-robin, failover on 403/429). See
+[docs/guide/configuration.md](docs/guide/configuration.md).
 
-- Aucun état utilisateur en base : les dépôts viennent de fichiers config.
-- `data/` (index Zoekt + clones git) est entièrement jetable : `make rebuild` le recrée de zéro.
-- En K8s, le volume `emptyDir` est recréé à chaque pod ; l'index est reconstruit au démarrage.
-- Le cache Symfony (`var/cache`) est un artefact de compilation, pas une donnée métier.
+## Stateless by design
 
-## Développement
+- No user state in a database: repos come from config files.
+- `data/` (Zoekt index + git clones) is fully disposable: `make rebuild` recreates it from scratch.
+- In K8s, the `emptyDir` volume is recreated at each pod; the index is rebuilt at startup.
+- The Symfony cache (`var/cache`) is a compilation artifact, not business data.
+
+## Development
 
 ```bash
-make lint        # php -l + lint:twig + lint:container
-make build       # (re)indexe les dépôts de config/repos.php
-make dev         # serveur de dev (php -S + zoekt-webserver enfant)
+make lint            # php -l + lint:twig + lint:container
+make test            # unit + functional tests (PHPUnit)
+make test-unit       # unit tests only
+make test-functional # functional tests only
+make build           # (re)index the repos from config/repos.php
+make dev             # dev server (php -S + zoekt-webserver child)
+make docs-install    # npm install (VitePress docs site)
+make docs-dev        # docs dev server (http://localhost:5173)
+make docs-build      # static docs build (docs/.vitepress/dist)
 ```
+
+### Tests
+
+- **Unit** (`tests/Unit`): pure logic — slugs/providers/auth URLs, Zoekt JSON normalization,
+  round-robin token pool.
+- **Functional** (`tests/Functional`): controllers via the kernel in `test` env, with full
+  isolation (`var/data-test`, redirected local repos file — see `when@test` in `config/services.yaml`).
+  Zoekt absent = the app degrades gracefully (this is tested).
+
+### Releases (semver)
+
+```bash
+make release V=0.3.0   # tag v0.3.0 + push -> CI publishes GHCR + GitHub Release
+```
+
+The CI (`.github/workflows/ci.yml`): tests (PHP 8.4/8.6) → docs build (VitePress) → Docker build
+(GHCR, semver tag + `latest`) → GitHub Release with notes extracted from the [CHANGELOG](CHANGELOG.md).
+Architecture choices are documented in [docs/decisions.md](docs/decisions.md).

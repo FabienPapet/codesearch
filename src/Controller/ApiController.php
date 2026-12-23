@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Service\TokenPool;
 use App\Service\ZoektClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * API JSON : recherche (pass-through Zoekt), liste des dépôts indexés,
@@ -45,15 +47,15 @@ final class ApiController extends AbstractController
     }
 
     #[Route('/api/browse', name: 'api_browse', methods: ['GET'])]
-    public function browse(Request $request, HttpClientInterface $http): JsonResponse
+    public function browse(Request $request, HttpClientInterface $http, TokenPool $tokens): JsonResponse
     {
         $provider = strtolower((string) $request->query->get('provider', 'github'));
         $q = trim((string) $request->query->get('q', ''));
 
         try {
             $items = match ($provider) {
-                'github' => $this->browseGitHub($http, $q),
-                'gitlab' => $this->browseGitLab($http, $q),
+                'github' => $this->browseGitHub($http, $tokens, $q),
+                'gitlab' => $this->browseGitLab($http, $tokens, $q),
                 default => throw new \InvalidArgumentException('Provider inconnu : ' . $provider),
             };
         } catch (\Throwable $e) {
@@ -64,19 +66,21 @@ final class ApiController extends AbstractController
     }
 
     /** @return list<array{name: string, full_name: string, url: string, description: ?string, stars: ?int}> */
-    private function browseGitHub(HttpClientInterface $http, string $q): array
+    private function browseGitHub(HttpClientInterface $http, TokenPool $tokens, string $q): array
     {
-        $headers = ['Accept' => 'application/vnd.github+json'];
-        $token = (string) (getenv('GITHUB_TOKEN') ?: '');
-        if ($token !== '') {
-            $headers['Authorization'] = 'Bearer ' . $token;
-        }
-
-        $response = $http->request('GET', 'https://api.github.com/search/repositories', [
-            'query' => ['q' => $q !== '' ? $q : 'stars:>=1000', 'per_page' => 20],
-            'headers' => $headers,
-            'timeout' => 15,
-        ]);
+        $response = $this->requestWithRetry(
+            $http,
+            $tokens,
+            'github',
+            'https://api.github.com/search/repositories',
+            [
+                'query' => ['q' => $q !== '' ? $q : 'stars:>=1000', 'per_page' => 20],
+                'headers' => ['Accept' => 'application/vnd.github+json'],
+                'timeout' => 15,
+            ],
+            'Authorization',
+            'Bearer ',
+        );
 
         $data = $response->toArray();
         $items = [];
@@ -94,33 +98,73 @@ final class ApiController extends AbstractController
     }
 
     /** @return list<array{name: string, full_name: string, url: string, description: ?string, stars: ?int}> */
-    private function browseGitLab(HttpClientInterface $http, string $q): array
+    private function browseGitLab(HttpClientInterface $http, TokenPool $tokens, string $q): array
     {
         $base = rtrim((string) (getenv('GITLAB_URL') ?: 'https://gitlab.com'), '/');
-        $headers = [];
-        $token = (string) (getenv('GITLAB_TOKEN') ?: '');
-        if ($token !== '') {
-            $headers['PRIVATE-TOKEN'] = $token;
-        }
 
-        $response = $http->request('GET', $base . '/api/v4/projects', [
-            'query' => ['search' => $q, 'simple' => 'true', 'per_page' => 20, 'order_by' => 'similarity'],
-            'headers' => $headers,
-            'timeout' => 15,
-        ]);
+        $response = $this->requestWithRetry(
+            $http,
+            $tokens,
+            'gitlab',
+            $base . '/api/v4/projects',
+            [
+                'query' => ['search' => $q, 'simple' => 'true', 'per_page' => 20, 'order_by' => 'similarity'],
+                'timeout' => 15,
+            ],
+            'PRIVATE-TOKEN',
+            '',
+        );
 
         $data = $response->toArray();
         $items = [];
-        foreach (is_array($data) ? $data : [] as $project) {
+        foreach ($data as $project) {
+            /** @var array<string, mixed> $project */
+            $project = is_array($project) ? $project : [];
             $items[] = [
-                'name' => $project['name'] ?? '',
-                'full_name' => $project['path_with_namespace'] ?? '',
-                'url' => $project['http_url_to_repo'] ?? '',
-                'description' => $project['description'] ?? null,
-                'stars' => $project['star_count'] ?? null,
+                'name' => (string) ($project['name'] ?? ''),
+                'full_name' => (string) ($project['path_with_namespace'] ?? ''),
+                'url' => (string) ($project['http_url_to_repo'] ?? ''),
+                'description' => isset($project['description']) ? (string) $project['description'] : null,
+                'stars' => isset($project['star_count']) ? (int) $project['star_count'] : null,
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * GET authentifie avec un token du pool. En cas de 403/429 (rate-limit)
+     * et si plusieurs tokens sont configures : markFailed() + une seule
+     * nouvelle tentative avec le token suivant.
+     *
+     * @param array{query?: array<string, scalar>, timeout?: int, headers?: array<string, string>} $options
+     */
+    private function requestWithRetry(
+        HttpClientInterface $http,
+        TokenPool $tokens,
+        string $provider,
+        string $url,
+        array $options,
+        string $authHeader,
+        string $authPrefix,
+    ): ResponseInterface {
+        $baseHeaders = $options['headers'] ?? [];
+        $token = $tokens->get($provider);
+        if ($token !== '') {
+            $options['headers'] = $baseHeaders + [$authHeader => $authPrefix . $token];
+        }
+
+        $response = $http->request('GET', $url, $options);
+
+        if (in_array($response->getStatusCode(), [403, 429], true) && $tokens->count($provider) > 1) {
+            $tokens->markFailed($provider);
+            $token = $tokens->get($provider);
+            if ($token !== '') {
+                $options['headers'] = $baseHeaders + [$authHeader => $authPrefix . $token];
+                $response = $http->request('GET', $url, $options);
+            }
+        }
+
+        return $response;
     }
 }

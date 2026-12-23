@@ -15,7 +15,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:build',
-    description: 'Construit l\'index Zoekt à partir de config/repos.php (clone shallow + zoekt-git-index incrémental).',
+    description: "Construit l'index Zoekt à partir de config/repos.php (clone shallow + zoekt-git-index incrémental).",
 )]
 final class BuildCommand extends Command
 {
@@ -29,14 +29,15 @@ final class BuildCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('repo', null, InputOption::VALUE_REQUIRED, 'N\'indexer qu\'un dépôt (slug)')
+            ->addOption('repo', null, InputOption::VALUE_REQUIRED, "N'indexer qu'un dépôt (slug)")
             ->addOption('fresh', null, InputOption::VALUE_NONE, 'Effacer data/ avant de reconstruire (build à zéro, sans cache)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $only = $input->getOption('repo') ? strtolower((string) $input->getOption('repo')) : null;
+        $repoOption = $input->getOption('repo');
+        $only = is_string($repoOption) && $repoOption !== '' ? strtolower($repoOption) : null;
 
         if ($input->getOption('fresh')) {
             $io->warning('Mode --fresh : effacement de ' . $this->repoManager->dataDir());
@@ -45,12 +46,12 @@ final class BuildCommand extends Command
 
         $repos = $this->repoManager->repos();
         if ($repos === []) {
-            $io->warning('Aucun dépôt configuré. Éditez config/repos.php (ou ajoutez-en via l\'interface /repos).');
+            $io->warning("Aucun dépôt configuré. Éditez config/repos.php (ou ajoutez-en via l'interface /repos).");
 
             return Command::SUCCESS;
         }
 
-        $io->section('Construction de l\'index (' . count($repos) . ' dépôt(s) configuré(s)' . ($only ? ', filtre ' . $only : '') . ')');
+        $io->section("Construction de l'index (" . count($repos) . ' dépôt(s) configuré(s)' . ($only ? ', filtre ' . $only : '') . ')');
 
         $start = microtime(true);
         $info = $this->indexer->buildAll($only);
@@ -59,11 +60,12 @@ final class BuildCommand extends Command
         $rows = [];
         $errors = 0;
         foreach ($info['repos'] as $slug => $result) {
+            $commit = is_string($result['commit'] ?? null) ? $result['commit'] : '';
             $rows[] = [
                 $slug,
                 $result['ok'] ? '<fg=green>ok</>' : '<fg=red>erreur</>',
-                $result['commit'] !== '' ? substr($result['commit'], 0, 10) : '—',
-                number_format($result['duration_ms'] / 1000, 1) . 's',
+                $commit !== '' ? substr($commit, 0, 10) : '—',
+                number_format((float) ($result['duration_ms'] ?? 0) / 1000, 1) . 's',
                 $result['error'] ?? '',
             ];
             $errors += $result['ok'] ? 0 : 1;

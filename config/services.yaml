@@ -28,6 +28,23 @@ services:
             $dataDir: '%app.data_dir%'
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\TokenPool:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\GitManager:
         arguments:
             $reposDir: '%app.data_dir%/repos'
+
+# Isolation des tests fonctionnels : data et fichier "local" de repos
+# rediriges vers var/ pour ne jamais toucher aux vrais fichiers.
+when@test:
+    parameters:
+        app.data_dir: '%kernel.project_dir%/var/data-test'
+
+    services:
+        App\Service\RepoManager:
+            arguments:
+                $dataDir: '%app.data_dir%'
+                $projectDir: '%kernel.project_dir%'
+                $localFileOverride: '%kernel.project_dir%/var/repos.local-test.php'

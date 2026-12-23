@@ -12,7 +12,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class HealthController
 {
     #[Route('/healthz', name: 'healthz', methods: ['GET'])]
-    public function health(ZoektClient $zoekt): Response
+    public function health(ZoektClient $zoekt): \Symfony\Component\HttpFoundation\JsonResponse
     {
         $zoektOnline = $zoekt->health();
 

@@ -45,7 +45,7 @@ final class FileController extends AbstractController
 
         if ($content === null) {
             return $this->render('file/view.html.twig', [
-                'error' => sprintf('Fichier introuvable dans l\'index : %s (%s)', $repo, $path),
+                'error' => sprintf("Fichier introuvable dans l'index : %s (%s)", $repo, $path),
                 'repo' => $repo,
                 'path' => $path,
                 'line' => 0,

@@ -29,7 +29,7 @@ final class ZoektClient
     /**
      * Recherche plein texte / regex dans l'index zoekt.
      *
-     * @return array{ok: bool, error: ?string, data: array}
+     * @return array{ok: bool, error: ?string, data: array<array-key, mixed>}
      */
     public function search(string $q, int $num = 50, int $ctx = 0): array
     {
@@ -41,13 +41,24 @@ final class ZoektClient
         ]);
     }
 
-    /** Liste des depot indexes (requete "repo-only" -> RepoList). */
+    /**
+     * Liste des depot indexes (requete "repo-only" -> RepoList).
+     *
+     * @return list<array>
+     */
     public function repos(): array
     {
         $res = $this->request('/search', ['q' => 'repo:.*', 'format' => 'json']);
         $repos = self::jget($res['data'], 'repos');
-        $list = self::jget($repos ?? [], 'repos') ?? [];
-        return is_array($list) ? array_values($list) : [];
+        $inner = is_array($repos) ? self::jget($repos, 'repos') : null;
+
+        $out = [];
+        foreach (is_array($inner) ? $inner : [] as $repo) {
+            if (is_array($repo)) {
+                $out[] = $repo;
+            }
+        }
+        return $out;
     }
 
     /** Contenu brut d'un fichier, directement depuis l'index (/print). */
@@ -87,6 +98,11 @@ final class ZoektClient
         }
     }
 
+    /**
+     * @param array<string, mixed> $query
+     *
+     * @return array{ok: bool, error: ?string, data: array<array-key, mixed>}
+     */
     private function request(string $path, array $query): array
     {
         try {
@@ -101,11 +117,11 @@ final class ZoektClient
         }
 
         if ($status >= 400) {
-            $msg = trim(strip_tags((string) $body));
+            $msg = trim(strip_tags($body));
             return ['ok' => false, 'error' => $msg !== '' ? $msg : 'HTTP ' . $status, 'data' => []];
         }
 
-        $data = json_decode((string) $body, true);
+        $data = json_decode($body, true);
         if (!is_array($data)) {
             return ['ok' => false, 'error' => 'Reponse JSON invalide de Zoekt.', 'data' => []];
         }
@@ -115,7 +131,13 @@ final class ZoektClient
 
     // ---------------------------------------------------------------- helpers JSON
 
-    /** Normalise les cles (majuscules de Go) en minuscules, recursivement. */
+    /**
+     * Normalise les cles (majuscules de Go) en minuscules, recursivement.
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array<array-key, mixed>
+     */
     public static function lowerKeys(array $data): array
     {
         $out = [];
@@ -126,7 +148,11 @@ final class ZoektClient
         return $out;
     }
 
-    /** Lecture de cle tolerante la casse. */
+    /**
+     * Lecture de cle tolerante la casse.
+     *
+     * @param array<array-key, mixed> $data
+     */
     public static function jget(array $data, string $key, mixed $default = null): mixed
     {
         $key = strtolower($key);

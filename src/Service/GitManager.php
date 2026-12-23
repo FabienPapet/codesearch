@@ -54,7 +54,7 @@ final class GitManager
             $process->mustRun();
         } catch (ProcessFailedException $e) {
             throw new \RuntimeException(
-                'Échec du clone de ' . $url . ' : ' . trim($e->getProcess()->getError()),
+                'Échec du clone de ' . $url . ' : ' . trim($e->getProcess()->getErrorOutput()),
                 previous: $e
             );
         }

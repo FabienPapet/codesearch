@@ -19,6 +19,7 @@ final class Indexer
     public function __construct(
         private readonly RepoManager $repos,
         private readonly GitManager $git,
+        private readonly TokenPool $tokens,
     ) {
     }
 
@@ -47,7 +48,7 @@ final class Indexer
 
         throw new \RuntimeException(sprintf(
             'Binaire « %s » introuvable. Installez-le (go install github.com/sourcegraph/zoekt/cmd/%s@latest), '
-            . 'ou définissez la variable d\'environnement %s.',
+            . "ou définissez la variable d'environnement %s.",
             $name,
             $name,
             $envKey
@@ -112,7 +113,7 @@ final class Indexer
     /**
      * Construction complète : clone (ou fetch) puis indexation de chaque dépôt configuré.
      *
-     * @return array{build_id: string, built_at: string, mode: string, repos: array<string, array>}
+     * @return array{build_id: string, built_at: string, mode: string, repos: array<string, array<string, mixed>>}
      */
     public function buildAll(?string $onlySlug = null): array
     {
@@ -140,7 +141,7 @@ final class Indexer
     /**
      * Synchro incrémentale : fetch + reset dur + re-indexation seule des dépôts changés.
      *
-     * @return array{build_id: string, built_at: string, mode: string, repos: array<string, array>}
+     * @return array{build_id: string, built_at: string, mode: string, repos: array<string, array<string, mixed>>}
      */
     public function syncAll(?string $onlySlug = null): array
     {
@@ -168,22 +169,23 @@ final class Indexer
     /**
      * Clone (si absent) + indexe un dépôt.
      *
+     * @param array<string, mixed> $entry
+     *
      * @return array{ok: bool, commit: string, error: ?string, duration_ms: int, cloned: bool}
      */
     public function buildOne(array $entry): array
     {
-        $slug = $entry['slug'];
-        $start = microtime(true);
+        $slug = is_string($entry['slug'] ?? null) ? $entry['slug'] : '';
 
         try {
-            $cloneDir = $this->git->clone($entry['url'], $slug, $this->tokenFor($entry), $entry['branch'] ?? null);
+            $cloneDir = $this->git->clone(is_string($entry['url'] ?? null) ? $entry['url'] : '', $slug, $this->tokenFor($entry), is_string($entry['branch'] ?? null) ? $entry['branch'] : null);
         } catch (\Throwable $e) {
             return ['ok' => false, 'commit' => '', 'error' => $e->getMessage(), 'duration_ms' => 0, 'cloned' => false];
         }
 
         $cloned = !is_dir($cloneDir . '/.git') || $this->wasJustCloned($cloneDir);
         $commit = $this->git->head($cloneDir);
-        $indexed = $this->indexRepo($slug, $entry['branch'] ?? null);
+        $indexed = $this->indexRepo($slug, is_string($entry['branch'] ?? null) ? $entry['branch'] : null);
 
         return [
             'ok' => $indexed['ok'],
@@ -197,22 +199,23 @@ final class Indexer
     /**
      * Fetch + reset dur + indexation incrémentale d'un dépôt.
      *
+     * @param array<string, mixed> $entry
+     *
      * @return array{ok: bool, commit: string, error: ?string, duration_ms: int, changed: bool}
      */
     public function syncOne(array $entry): array
     {
-        $slug = $entry['slug'];
-        $start = microtime(true);
+        $slug = is_string($entry['slug'] ?? null) ? $entry['slug'] : '';
 
         try {
-            $cloneDir = $this->git->clone($entry['url'], $slug, $this->tokenFor($entry), $entry['branch'] ?? null);
-            $sync = $this->git->sync($cloneDir, $entry['branch'] ?? null);
+            $cloneDir = $this->git->clone(is_string($entry['url'] ?? null) ? $entry['url'] : '', $slug, $this->tokenFor($entry), is_string($entry['branch'] ?? null) ? $entry['branch'] : null);
+            $sync = $this->git->sync($cloneDir, is_string($entry['branch'] ?? null) ? $entry['branch'] : null);
         } catch (\Throwable $e) {
             return ['ok' => false, 'commit' => '', 'error' => $e->getMessage(), 'duration_ms' => 0, 'changed' => false];
         }
 
         $commit = $this->git->head($cloneDir);
-        $indexed = $this->indexRepo($slug, $entry['branch'] ?? null);
+        $indexed = $this->indexRepo($slug, is_string($entry['branch'] ?? null) ? $entry['branch'] : null);
 
         return [
             'ok' => $indexed['ok'],
@@ -225,7 +228,7 @@ final class Indexer
 
     // ---------------------------------------------------------------- interne
 
-    /** @return array<string, array> */
+    /** @return array<string, array<string, mixed>> */
     private function filter(?string $onlySlug): array
     {
         $all = $this->repos->repos();
@@ -239,11 +242,22 @@ final class Indexer
         return [$onlySlug => $all[$onlySlug]];
     }
 
+    /**
+     * Token d'acces pour une entree de depot : 'token_env' explicite en
+     * priorite, sinon pool round-robin du provider (GITHUB_TOKENS/GITHUB_TOKEN).
+     *
+     * @param array<string, mixed> $entry
+     */
     private function tokenFor(array $entry): string
     {
         $envKey = $entry['token_env'] ?? null;
+        if (is_string($envKey) && $envKey !== '') {
+            return (string) (getenv($envKey) ?: '');
+        }
 
-        return is_string($envKey) && $envKey !== '' ? (string) (getenv($envKey) ?: '') : '';
+        $provider = (string) ($entry['provider'] ?? '');
+
+        return $provider !== '' ? $this->tokens->get($provider) : '';
     }
 
     private function wasJustCloned(string $cloneDir): bool

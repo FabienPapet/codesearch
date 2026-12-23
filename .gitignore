@@ -13,4 +13,17 @@
 /data/
 # Dépôts ajoutés via l'interface web (fusionnés à config/repos.php)
 /config/repos.local.php
+# Clés d'API réelles (tableaux par provider) — voir tokens.php.example
+/config/tokens.php
 ###< codesearch ###
+
+###> phpunit/phpunit ###
+/phpunit.xml
+/.phpunit.cache/
+###< phpunit/phpunit ###
+
+###> vitepress docs ###
+/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+###< vitepress docs ###

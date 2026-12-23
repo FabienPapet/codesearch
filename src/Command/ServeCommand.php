@@ -16,7 +16,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'app:serve',
-    description: 'Serve l\'application (et optionnellement le sidecar zoekt-webserver en mode local).',
+    description: "Serve l'application (et optionnellement le sidecar zoekt-webserver en mode local).",
 )]
 final class ServeCommand extends Command
 {
@@ -30,7 +30,7 @@ final class ServeCommand extends Command
     protected function configure(): void
     {
         $this
-            ->addOption('host', null, InputOption::VALUE_REQUIRED, 'Hôte d\'écoute du serveur web', (string) (getenv('APP_HOST') ?: '127.0.0.1'))
+            ->addOption('host', null, InputOption::VALUE_REQUIRED, "Hôte d'écoute du serveur web", (string) (getenv('APP_HOST') ?: '127.0.0.1'))
             ->addOption('port', null, InputOption::VALUE_REQUIRED, 'Port du serveur web', (string) (getenv('APP_PORT') ?: '8080'));
     }
 
@@ -39,28 +39,27 @@ final class ServeCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $host = (string) $input->getOption('host');
         $port = (int) $input->getOption('port');
-        $spawn = (getenv('ZOEKT_SPAWN') ?: '1') !== '0';
+        $spawn = getenv('ZOEKT_SPAWN') !== '0';
 
-        $zoektProc = null;
+        /** @var list<resource> $children */
+        $children = [];
 
         if ($spawn) {
             $zoektProc = $this->spawnZoekt($io);
+            if ($zoektProc !== false) {
+                $children[] = $zoektProc;
+            }
             $this->waitForZoekt($io);
         } else {
-            $io->writeln('<comment>ZOEKT_SPAWN=0 : zoekt-webserver tourne ailleurs (sidecar K8s) — attente qu\'il soit prêt…</comment>');
+            $io->writeln("<comment>ZOEKT_SPAWN=0 : zoekt-webserver tourne ailleurs (sidecar K8s) — attente qu'il soit prêt…</comment>");
             $this->waitForZoekt($io, quiet: true);
         }
 
         // Signal forwarding (SIGINT/SIGTERM) vers les enfants, si pcntl est dispo.
-        $children = [];
-        if ($zoektProc !== null) {
-            $children[] = $zoektProc;
-        }
-
         $serverProc = $this->spawnPhpServer($host, $port, $io);
         $children[] = $serverProc;
 
-        $this->installSignalHandlers(function () use ($children, $io) {
+        $this->installSignalHandlers(function () use ($children, $io): void {
             foreach ($children as $proc) {
                 @proc_terminate($proc);
             }
@@ -71,7 +70,7 @@ final class ServeCommand extends Command
             'CodeSearch prêt sur http://%s:%d  (zoekt : %s)',
             $host === '0.0.0.0' ? '127.0.0.1' : $host,
             $port,
-            $spawn ? 'lancé en enfant' : 'sidecar externe'
+            $spawn ? 'lancé en enfant' : 'sidecar externe (ZOEKT_SPAWN=0)'
         ));
 
         // Boucle d'attente : on survit tant que le serveur web tourne.
@@ -152,7 +151,7 @@ final class ServeCommand extends Command
             }
             usleep(400000);
         }
-        $io->warning('Zoekt ne répond pas après 30s — l\'application démarre quand même (bannière « moteur hors ligne »).');
+        $io->warning("Zoekt ne répond pas après 30s — l'application démarre quand même (bannière « moteur hors ligne »).");
     }
 
     private function installSignalHandlers(callable $onSignal): void

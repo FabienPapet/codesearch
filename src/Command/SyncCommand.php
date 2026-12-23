@@ -28,13 +28,14 @@ final class SyncCommand extends Command
 
     protected function configure(): void
     {
-        $this->addOption('repo', null, InputOption::VALUE_REQUIRED, 'Ne synchroniser qu\'un dépôt (slug)');
+        $this->addOption('repo', null, InputOption::VALUE_REQUIRED, "Ne synchroniser qu'un dépôt (slug)");
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $io = new SymfonyStyle($input, $output);
-        $only = $input->getOption('repo') ? strtolower((string) $input->getOption('repo')) : null;
+        $repoOption = $input->getOption('repo');
+        $only = is_string($repoOption) && $repoOption !== '' ? strtolower($repoOption) : null;
 
         $repos = $this->repoManager->repos();
         if ($repos === []) {
@@ -52,12 +53,13 @@ final class SyncCommand extends Command
         $rows = [];
         $errors = 0;
         foreach ($info['repos'] as $slug => $result) {
+            $commit = is_string($result['commit'] ?? null) ? $result['commit'] : '';
             $rows[] = [
                 $slug,
                 $result['ok'] ? '<fg=green>ok</>' : '<fg=red>erreur</>',
                 $result['changed'] ? 'mis à jour' : 'inchangé',
-                $result['commit'] !== '' ? substr($result['commit'], 0, 10) : '—',
-                number_format($result['duration_ms'] / 1000, 1) . 's',
+                $commit !== '' ? substr($commit, 0, 10) : '—',
+                number_format((float) ($result['duration_ms'] ?? 0) / 1000, 1) . 's',
                 $result['error'] ?? '',
             ];
             $errors += $result['ok'] ? 0 : 1;

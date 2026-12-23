@@ -20,8 +20,13 @@ return [
     // Dépôt de démonstration local (créé par les tests, voir README) :
     ['url' => 'file:///Users/fabien/cs-fixtures/demo', 'name' => 'demo'],
 
+    // Démo « jouable » : dépôts publics variés (Go, JS, Python, C) :
+    ['url' => 'https://github.com/sourcegraph/zoekt', 'name' => 'zoekt'],
+    ['url' => 'https://github.com/jorgebucaran/hyperapp', 'name' => 'hyperapp'],
+    ['url' => 'https://github.com/pallets/flask', 'name' => 'flask'],
+    ['url' => 'https://github.com/BurntSushi/ripgrep', 'name' => 'ripgrep'],
+
     // Exemples (décommentez pour indexer) :
-    // ['url' => 'https://github.com/sourcegraph/zoekt'],
     // ['url' => 'https://github.com/git/git'],
     // ['url' => 'https://gitlab.com/gitlab-org/gitlab', 'token_env' => 'GITLAB_TOKEN'],
 ];

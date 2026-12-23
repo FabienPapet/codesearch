@@ -1,0 +1,23 @@
+<?php
+
+// Exemple de configuration des clés d'API par type de provider.
+//
+// Copier vers config/tokens.php (gitignoré) et remplir. Structure :
+//   [ 'provider' => [ 'cle1', 'cle2', ... ], ... ]
+//
+// Les clés peuvent aussi venir des variables d'environnement
+// GITHUB_TOKENS / GITLAB_TOKENS / <PROVIDER>_TOKENS (CSV) — les deux
+// sources sont fusionnées par TokenPool (fichier en premier).
+
+return [
+    // 'github' => [
+    //     'ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    //     'ghp_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy',
+    // ],
+    // 'gitlab' => [
+    //     'glpat-xxxxxxxxxxxxxxxxxxxx',
+    // ],
+    // Provider auto-hébergé (ex. Gitea) : la clé d'env correspondante est
+    // GITEA_TOKENS / GITEA_TOKEN.
+    // 'gitea' => ['tea_xxx'],
+];
