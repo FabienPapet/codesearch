@@ -1,0 +1,18 @@
+<?php
+
+// Exemple de configuration des clés d'API de l'API d'écriture.
+//
+// Copier vers config/api-keys.local.php (gitignoré) et remplir, ou utiliser
+// les variables d'environnement CODESEARCH_API_KEYS (CSV) / CODESEARCH_API_KEY.
+//
+// Structure : une simple liste de clés — [ 'cle1', 'cle2', ... ].
+// La clé est envoyée dans l'en-tête X-API-Key des requêtes
+// POST/DELETE /api/repos (comparaison en temps constant, hash_equals).
+//
+// Default deny : si la liste est vide (défaut), les endpoints d'écriture
+// répondent 403 — jamais d'écriture non authentifiée.
+
+return [
+    // 'ck_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+    // 'ck_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy',
+];

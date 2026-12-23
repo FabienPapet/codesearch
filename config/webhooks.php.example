@@ -1,0 +1,29 @@
+<?php
+
+// Exemple de configuration des secrets de webhooks entrants.
+//
+// Ce fichier est un template versionné ; les secrets réels vont dans
+// config/webhooks.local.php (gitignoré) ou dans les variables
+// d'environnement WEBHOOK_GITHUB_SECRET / WEBHOOK_GITLAB_TOKEN.
+//
+// Copier la structure dans config/webhooks.local.php et remplir. Structure :
+//   [ 'provider' => [ 'secret'|'token' => 'valeur' ], ... ]
+//
+//  - github : 'secret' généré quand on configure le webhook GitHub
+//    (Settings → Webhooks → Secret). Signature vérifiée : X-Hub-Signature-256.
+//  - gitlab : 'token' saisi dans GitLab (Settings → Webhooks → Secret token).
+//    Comparé à l'en-tête X-Gitlab-Token.
+//
+// Default deny : sans secret configuré, le endpoint répond 403 — aucun push
+// non authentifié n'est jamais traité.
+
+return [
+    // 'github' => [
+    //     'secret' => 'hmac-shared-secret',
+    // ],
+    // 'gitlab' => [
+    //     'token' => 'gitlab-webhook-token',
+    // ],
+    // Provider custom : la clé d'env correspondante est
+    // WEBHOOK_<PROVIDER>_SECRET / WEBHOOK_<PROVIDER>_TOKEN.
+];

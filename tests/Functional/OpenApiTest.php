@@ -33,9 +33,31 @@ final class OpenApiTest extends WebTestCase
             '/metrics', '/opensearch.xml', '/badge.svg', '/badge/{repo}.svg',
             '/widget', '/widget/search', '/healthz', '/file', '/file/raw',
             '/api/openapi.json', '/api/doc',
+            '/api/repos/{name}', '/webhook/github', '/webhook/gitlab',
         ] as $path) {
             $this->assertArrayHasKey($path, $spec['paths'], 'path manquant dans la spec : ' . $path);
         }
+    }
+
+    public function testWriteApiAndWebhookOperationsAreDocumented(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/api/openapi.json');
+
+        $spec = json_decode((string) $client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        $this->assertIsArray($spec);
+
+        // Opérations d'écriture + webhooks présents avec la bonne méthode.
+        $this->assertArrayHasKey('post', $spec['paths']['/api/repos']);
+        $this->assertArrayHasKey('delete', $spec['paths']['/api/repos/{name}']);
+        $this->assertArrayHasKey('post', $spec['paths']['/webhook/github']);
+        $this->assertArrayHasKey('post', $spec['paths']['/webhook/gitlab']);
+
+        // Schéma de sécurité X-API-Key déclaré et référencé par l'API d'écriture.
+        $this->assertArrayHasKey('apiKey', $spec['components']['securitySchemes']);
+        $this->assertSame('X-API-Key', $spec['components']['securitySchemes']['apiKey']['name']);
+        $this->assertSame([['apiKey' => []]], $spec['paths']['/api/repos']['post']['security']);
+        $this->assertSame([['apiKey' => []]], $spec['paths']['/api/repos/{name}']['delete']['security']);
     }
 
     public function testOpenApiJsonIsOneLineAndMatchesTheConfigFile(): void

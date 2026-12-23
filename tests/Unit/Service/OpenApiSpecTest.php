@@ -29,6 +29,7 @@ final class OpenApiSpecTest extends TestCase
     {
         $paths = (new OpenApiSpec(\dirname(__DIR__, 3)))->document()['paths'];
 
+        // Lectures publiques (GET) — toutes les routes historiques.
         foreach ([
             '/api/search', '/api/repos', '/api/browse', '/api/saved',
             '/metrics', '/opensearch.xml', '/badge.svg', '/badge/{repo}.svg',
@@ -38,6 +39,12 @@ final class OpenApiSpecTest extends TestCase
             $this->assertArrayHasKey($path, $paths, 'path documenté manquant : ' . $path);
             $this->assertArrayHasKey('get', $paths[$path], 'GET documenté manquant : ' . $path);
         }
+
+        // Écriture (POST /api/repos) + webhooks entrants (POST).
+        $this->assertArrayHasKey('post', $paths['/api/repos'], 'POST documenté manquant : /api/repos');
+        $this->assertArrayHasKey('delete', $paths['/api/repos/{name}'], 'DELETE documenté manquant : /api/repos/{name}');
+        $this->assertArrayHasKey('post', $paths['/webhook/github'], 'POST documenté manquant : /webhook/github');
+        $this->assertArrayHasKey('post', $paths['/webhook/gitlab'], 'POST documenté manquant : /webhook/gitlab');
     }
 
     public function testJsonEncodesTheDocument(): void

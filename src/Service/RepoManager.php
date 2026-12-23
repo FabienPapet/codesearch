@@ -67,6 +67,32 @@ final class RepoManager
     }
 
     /**
+     * Trouve un dépôt configuré à partir d'une URL de clone (webhooks
+     * entrants) : la comparaison se fait sur les URLs normalisées via
+     * slugForUrl(), donc « https://host/o/r.git », « git@host:o/r » et
+     * « https://host/o/r » se matchent entre eux. null si aucun match —
+     * l'appelant ne doit alors rien révélé sur l'existence des dépôts.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByUrl(string $url): ?array
+    {
+        $needle = self::slugForUrl($url);
+        if ($needle === '') {
+            return null;
+        }
+
+        foreach ($this->repos() as $entry) {
+            $entryUrl = is_string($entry['url'] ?? null) ? $entry['url'] : '';
+            if ($entryUrl !== '' && self::slugForUrl($entryUrl) === $needle) {
+                return $entry;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Ajoute un depot au fichier local (config/repos.local.php).
      *
      * @param array<string, mixed> $entry

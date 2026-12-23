@@ -26,6 +26,8 @@ export default defineConfig({
             { text: 'Configuration', link: '/guide/configuration' },
             { text: 'Query Syntax', link: '/guide/query-syntax' },
             { text: 'API', link: '/guide/api' },
+            { text: 'API Keys', link: '/guide/api-keys' },
+            { text: 'Webhooks', link: '/guide/webhooks' },
             { text: 'MCP', link: '/guide/mcp' },
             { text: 'Saved Searches', link: '/guide/saved-searches' },
             { text: 'Widget', link: '/guide/widget' },

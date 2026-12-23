@@ -6,6 +6,14 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+### Ajouté — « automation » (webhooks entrants + API d'écriture authentifiée, default deny — toujours sans état, voir D-016)
+- **Webhooks GitHub / GitLab → re-indexation auto** : `POST /webhook/github` (signature HMAC-SHA256 `X-Hub-Signature-256` vérifiée sur le corps brut, `hash_equals`) et `POST /webhook/gitlab` (en-tête `X-Gitlab-Token`, comparaison en temps constant). Secrets via `config/webhooks.php` (+ variante `.local` gitignorée) ou env `WEBHOOK_<PROVIDER>_SECRET` / `WEBHOOK_<PROVIDER>_TOKEN` (service `WebhookConfig`). **Default deny** : provider non configuré → 403 ; auth absente/invalide → 401 ; JSON invalide → 400 ; méthode non-POST → 405. Seuls les événements `push` sont traités ; dépôt inconnu → 200 `{"ok":true,"ignored":true}` (rien de révélé) ; dépôt connu → re-indexation **synchrone** (même logique qu'`app:sync --repo`, 502 en cas d'échec). Pas de file d'attente, par design.
+- **API d'écriture** : `POST /api/repos` (ajout + indexation synchrone) et `DELETE /api/repos/{name}` (retrait entrée + clone + shards), authentifiées par en-tête `X-API-Key` (service `ApiKeyPool` : `config/api-keys.php` + `.local` gitignoré, env `CODESEARCH_API_KEYS` / `CODESEARCH_API_KEY`). **Default deny** : aucune clé configurée → 403 ; clé absente/invalide → 401 (jamais loguée, masquée comme `app:doctor`). `GET /api/repos` reste public. Logique add/remove extraite dans `RepoWriter`, partagée avec les tools MCP `add_repo`/`remove_repo`.
+- Spec OpenAPI 3.1 mise à jour (version 0.6.0, tag `automation`, security scheme `apiKey`, 4 nouvelles opérations) ; `RepoManager::findByUrl()` (correspondance URL ↔ dépôt configuré).
+- 48 tests (total 191), déterministes avec Zoekt up **et** down ; pages de doc EN : Webhooks, API Keys ; décision D-016.
+
 ## [0.5.0] - 2026-12-23
 
 ### Ajouté — « developer experience » (toujours sans état, voir D-015)

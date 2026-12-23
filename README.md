@@ -111,6 +111,8 @@ On pod startup (empty volume), `app:build` runs automatically (`AUTOBUILD=1`).
 | `GET /api/search?q=…&num=50&ctx=0` | search (normalized JSON, lowercase keys) |
 | `GET /api/repos` | indexed repositories (Zoekt stats) |
 | `GET /api/browse?provider=github\|gitlab&q=…` | GitHub/GitLab exploration (requires a token) |
+| `POST /api/repos`, `DELETE /api/repos/{name}` | write API (requires `X-API-Key`, default deny — see [API keys guide](docs/guide/api-keys.md)) |
+| `POST /webhook/github`, `POST /webhook/gitlab` | inbound webhooks → auto re-index (default deny — see [Webhooks guide](docs/guide/webhooks.md)) |
 | `GET /healthz` | liveness probe (app + zoekt state) |
 | `GET /file?repo=…&path=…&line=…` | file viewer (from the index, falls back to the clone) |
 | `GET /file/raw?repo=…&path=…` | raw file content |
@@ -140,6 +142,21 @@ php bin/console app:mcp
 `remove_repo`, `health`. Plug it into Claude Desktop / Code (or any MCP
 client) — see the [MCP guide](docs/guide/mcp.md).
 
+## Automation
+
+v0.6.0 keeps the index fresh without cron:
+
+- **Inbound webhooks** — point a GitHub (`X-Hub-Signature-256` HMAC) or
+  GitLab (`X-Gitlab-Token`) webhook at `POST /webhook/github` /
+  `POST /webhook/gitlab`; every push to an indexed repository triggers a
+  synchronous re-index. Default deny: unconfigured provider → 403. Secrets:
+  `config/webhooks.php` / `WEBHOOK_<PROVIDER>_SECRET` /
+  `WEBHOOK_<PROVIDER>_TOKEN`. See the [Webhooks guide](docs/guide/webhooks.md).
+- **Write API** — `POST /api/repos` / `DELETE /api/repos/{name}` behind the
+  `X-API-Key` header (default deny: no key configured → 403). Keys:
+  `config/api-keys.php` / `CODESEARCH_API_KEYS` / `CODESEARCH_API_KEY`. See
+  the [API keys guide](docs/guide/api-keys.md).
+
 ## Configuration
 
 | Variable | Role | Default |
@@ -150,6 +167,8 @@ client) — see the [MCP guide](docs/guide/mcp.md).
 | `GITHUB_TOKEN` / `GITLAB_TOKEN` | access to private repos | — |
 | `GITHUB_TOKENS` / `GITLAB_TOKENS` | **multiple** keys (CSV): round-robin pool, auto-failover on 403/429 rate limits | — |
 | `GITLAB_URL` | self-hosted GitLab instance | `https://gitlab.com` |
+| `WEBHOOK_GITHUB_SECRET` / `WEBHOOK_GITLAB_TOKEN` | inbound webhook secrets (default deny: unconfigured provider → 403) | — |
+| `CODESEARCH_API_KEYS` / `CODESEARCH_API_KEY` | write API keys (`X-API-Key`; default deny: no key → 403) | — |
 | `APP_HOST` / `APP_PORT` | web server | `127.0.0.1` / `8080` |
 | `AUTOBUILD` | `1`: auto-build at startup if index empty | `1` |
 

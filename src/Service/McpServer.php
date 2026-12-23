@@ -34,10 +34,10 @@ final class McpServer
     public function __construct(
         private readonly ZoektClient $zoekt,
         private readonly RepoManager $repoManager,
-        private readonly Indexer $indexer,
         private readonly ApiController $api,
         private readonly HttpClientInterface $http,
         private readonly TokenPool $tokens,
+        private readonly RepoWriter $repoWriter,
     ) {
         $this->registerTools();
     }
@@ -458,91 +458,29 @@ final class McpServer
     }
 
     /**
+     * Délègue à RepoWriter (logique unique partagée avec l'API d'écriture
+     * HTTP POST /api/repos).
+     *
      * @param array<string, mixed> $args
      *
      * @return array<array-key, mixed>
      */
     private function toolAddRepo(array $args): array
     {
-        $url = trim((string) ($args['url'] ?? ''));
-        if ($url === '' || preg_match('#^(https?://|git@|file://|ssh://)#', $url) !== 1) {
-            throw new \InvalidArgumentException('URL invalide : attendu https://, git@, ssh:// ou file://.');
-        }
-
-        $this->repoManager->addLocalRepo(['url' => $url]);
-        $slug = strtolower(RepoManager::slugForUrl($url));
-
-        /** @var array<string, mixed> $entry */
-        $entry = $this->repoManager->repo($slug) ?? ['url' => $url, 'slug' => $slug];
-
-        try {
-            $result = $this->indexer->buildOne($entry);
-        } catch (\Throwable $e) {
-            throw new \RuntimeException(sprintf(
-                'Depot « %s » ajoute a la configuration, mais indexation impossible : %s',
-                $slug,
-                $e->getMessage()
-            ), $e->getCode(), $e);
-        }
-
-        return [
-            'ok' => (bool) $result['ok'],
-            'slug' => $slug,
-            'url' => $url,
-            'provider' => (string) ($entry['provider'] ?? RepoManager::providerForUrl($url)),
-            'configured' => true,
-            'indexed' => (bool) $result['ok'],
-            'commit' => (string) $result['commit'],
-            'error' => $result['error'],
-            'duration_ms' => (int) $result['duration_ms'],
-            'cloned' => (bool) $result['cloned'],
-        ];
+        return $this->repoWriter->add((string) ($args['url'] ?? ''));
     }
 
     /**
+     * Délègue à RepoWriter (logique unique partagée avec l'API d'écriture
+     * HTTP DELETE /api/repos/{name}).
+     *
      * @param array<string, mixed> $args
      *
      * @return array<array-key, mixed>
      */
     private function toolRemoveRepo(array $args): array
     {
-        $name = strtolower(trim((string) ($args['name'] ?? '')));
-        if ($name === '') {
-            throw new \InvalidArgumentException('Le parametre « name » est requis.');
-        }
-        if (!$this->repoManager->removeLocalRepo($name)) {
-            throw new \RuntimeException(sprintf('Depot inconnu : %s (rien retire).', $name));
-        }
-
-        $this->repoManager->removeClone($name);
-        $removedShards = $this->removeZoektShards($name);
-
-        return ['ok' => true, 'removed' => $name, 'shards_removed' => $removedShards];
-    }
-
-    /**
-     * Supprime les shards Zoekt d un depot si le format du repertoire d index
-     * le permet (fichiers par depot). Retourne le nombre de shards supprimes.
-     */
-    private function removeZoektShards(string $slug): int
-    {
-        $indexDir = $this->repoManager->zoektIndexDir();
-        if (!is_dir($indexDir)) {
-            return 0;
-        }
-
-        $removed = 0;
-        foreach (scandir($indexDir) ?: [] as $file) {
-            if ($file === '.' || $file === '..' || !is_file($indexDir . '/' . $file)) {
-                continue;
-            }
-            if (str_contains(strtolower($file), strtolower($slug))) {
-                @unlink($indexDir . '/' . $file);
-                ++$removed;
-            }
-        }
-
-        return $removed;
+        return $this->repoWriter->remove((string) ($args['name'] ?? ''));
     }
 
     /** @return array<array-key, mixed> */

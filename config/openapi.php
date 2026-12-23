@@ -19,13 +19,15 @@ return [
     'openapi' => '3.1.0',
     'info' => [
         'title' => 'CodeSearch',
-        'version' => '0.5.0',
+        'version' => '0.6.0',
         'summary' => 'Self-hosted code search engine (Zoekt backend)',
         'description' => <<<'MD'
             Public HTTP surface of CodeSearch: full-text and regex code search
             over indexed GitHub/GitLab repositories, repository listing, saved
             searches, Prometheus metrics, OpenSearch descriptor, SVG badges and
-            an embeddable widget. All endpoints are stateless reads.
+            an embeddable widget. Reads are stateless and public; the write API
+            (POST/DELETE /api/repos) is authenticated with an X-API-Key header
+            and default-deny, and the webhook receivers re-index on push.
             MD,
         'license' => [
             'name' => 'MIT',
@@ -43,6 +45,17 @@ return [
         ['name' => 'ops', 'description' => 'Monitoring, health and documentation'],
         ['name' => 'badges', 'description' => 'Shields-style SVG badges'],
         ['name' => 'widget', 'description' => 'Embeddable search widget (plain HTML)'],
+        ['name' => 'automation', 'description' => 'Write API (X-API-Key) and inbound webhooks (default-deny)'],
+    ],
+    'components' => [
+        'securitySchemes' => [
+            'apiKey' => [
+                'type' => 'apiKey',
+                'in' => 'header',
+                'name' => 'X-API-Key',
+                'description' => 'Write API key declared in config/api-keys.php (or CODESEARCH_API_KEYS env). Default-deny: when no key is configured, write endpoints answer 403.',
+            ],
+        ],
     ],
     'paths' => [
         '/api/search' => [
@@ -101,6 +114,169 @@ return [
                             ],
                         ],
                     ],
+                ],
+            ],
+            'post' => [
+                'tags' => ['automation'],
+                'summary' => 'Add a repository and index it',
+                'description' => 'Write API: adds the repository to the local config (config/repos.local.php, gitignored) and indexes it synchronously (clone + incremental Zoekt index). Mirrors the MCP `add_repo` tool. Requires the X-API-Key header; default-deny (403) when no API key is configured.',
+                'security' => [['apiKey' => []]],
+                'requestBody' => [
+                    'required' => true,
+                    'content' => [
+                        'application/json' => [
+                            'schema' => [
+                                'type' => 'object',
+                                'required' => ['url'],
+                                'properties' => [
+                                    'url' => ['type' => 'string', 'description' => 'Git clone URL (https://, git@, ssh:// or file://).'],
+                                ],
+                            ],
+                            'example' => ['url' => 'https://github.com/sourcegraph/zoekt.git'],
+                        ],
+                    ],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Repository configured and indexed.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok', 'slug'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'slug' => ['type' => 'string'],
+                                        'url' => ['type' => 'string'],
+                                        'provider' => ['type' => 'string'],
+                                        'configured' => ['type' => 'boolean'],
+                                        'indexed' => ['type' => 'boolean'],
+                                        'commit' => ['type' => 'string'],
+                                        'error' => ['type' => ['string', 'null']],
+                                        'duration_ms' => ['type' => 'integer'],
+                                        'cloned' => ['type' => 'boolean'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    '400' => ['description' => 'Malformed JSON body or missing/invalid `url` parameter.'],
+                    '401' => ['description' => 'Missing or invalid X-API-Key header.'],
+                    '403' => ['description' => 'Write API disabled: no API key configured (default-deny).'],
+                    '502' => ['description' => 'Repository configured but indexing failed (Zoekt down, unreachable clone, …).'],
+                ],
+            ],
+        ],
+        '/api/repos/{name}' => [
+            'delete' => [
+                'tags' => ['automation'],
+                'summary' => 'Remove a repository',
+                'description' => 'Write API: removes the repository from the local config, deletes its git clone and its Zoekt index shards. Mirrors the MCP `remove_repo` tool. Requires the X-API-Key header; default-deny (403) when no API key is configured.',
+                'security' => [['apiKey' => []]],
+                'parameters' => [
+                    ['name' => 'name', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Repository slug (lowercase).'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Repository removed.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok', 'removed'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'removed' => ['type' => 'string'],
+                                        'shards_removed' => ['type' => 'integer'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    '401' => ['description' => 'Missing or invalid X-API-Key header.'],
+                    '403' => ['description' => 'Write API disabled: no API key configured (default-deny).'],
+                    '404' => ['description' => 'Unknown repository (nothing removed).'],
+                ],
+            ],
+        ],
+        '/webhook/github' => [
+            'post' => [
+                'tags' => ['automation'],
+                'summary' => 'GitHub webhook receiver',
+                'description' => 'Accepts GitHub webhook deliveries and re-indexes synchronously on `push` events (same logic as `app:sync --repo=SLUG`). Authenticates the `X-Hub-Signature-256` header (HMAC-SHA256 of the raw body, constant-time comparison) against the secret configured in config/webhooks.php. Default-deny: 403 when no secret is configured. Non-push events are acknowledged 200 `{"ok":true,"ignored":true}`; pushes for repositories not in the config get the same 200 ignored answer (nothing is revealed).',
+                'requestBody' => [
+                    'required' => true,
+                    'description' => 'GitHub webhook delivery payload (push event).',
+                    'content' => [
+                        'application/json' => [
+                            'schema' => ['type' => 'object'],
+                        ],
+                    ],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Push re-indexed, or event/repo acknowledged without action.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'ignored' => ['type' => 'boolean', 'description' => 'Present when the event was not a push or the repo is not configured.'],
+                                        'repo' => ['type' => 'string', 'description' => 'Repository slug, when a re-index happened.'],
+                                        'reindexed' => ['type' => 'boolean'],
+                                    ],
+                                ],
+                                'example' => ['ok' => true, 'repo' => 'github.com_sourcegraph_zoekt', 'reindexed' => true],
+                            ],
+                        ],
+                    ],
+                    '400' => ['description' => 'Malformed JSON body or missing repository URL.'],
+                    '401' => ['description' => 'Missing or invalid X-Hub-Signature-256 signature.'],
+                    '403' => ['description' => 'Webhook not configured (default-deny): no secret in config/webhooks.php.'],
+                    '405' => ['description' => 'Method not allowed (POST only).'],
+                    '502' => ['description' => 'Re-indexation failed (fetch/index error).'],
+                ],
+            ],
+        ],
+        '/webhook/gitlab' => [
+            'post' => [
+                'tags' => ['automation'],
+                'summary' => 'GitLab webhook receiver',
+                'description' => 'Accepts GitLab webhook deliveries and re-indexes synchronously on push hooks (same logic as `app:sync --repo=SLUG`). Authenticates the `X-Gitlab-Token` header (constant-time comparison) against the token configured in config/webhooks.php. Default-deny: 403 when no token is configured. Non-push hooks (`object_kind` ≠ push) are acknowledged 200 `{"ok":true,"ignored":true}`.',
+                'requestBody' => [
+                    'required' => true,
+                    'description' => 'GitLab webhook delivery payload.',
+                    'content' => [
+                        'application/json' => [
+                            'schema' => ['type' => 'object'],
+                        ],
+                    ],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Push re-indexed, or hook/repo acknowledged without action.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'ignored' => ['type' => 'boolean', 'description' => 'Present when the hook was not a push or the repo is not configured.'],
+                                        'repo' => ['type' => 'string', 'description' => 'Repository slug, when a re-index happened.'],
+                                        'reindexed' => ['type' => 'boolean'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    '400' => ['description' => 'Malformed JSON body or missing repository URL.'],
+                    '401' => ['description' => 'Missing or invalid X-Gitlab-Token.'],
+                    '403' => ['description' => 'Webhook not configured (default-deny): no token in config/webhooks.php.'],
+                    '405' => ['description' => 'Method not allowed (POST only).'],
+                    '502' => ['description' => 'Re-indexation failed (fetch/index error).'],
                 ],
             ],
         ],

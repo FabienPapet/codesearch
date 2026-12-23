@@ -9,6 +9,7 @@ use App\Service\GitManager;
 use App\Service\Indexer;
 use App\Service\McpServer;
 use App\Service\RepoManager;
+use App\Service\RepoWriter;
 use App\Service\TokenPool;
 use App\Service\ZoektClient;
 use PHPUnit\Framework\TestCase;
@@ -68,10 +69,10 @@ final class McpServerTest extends TestCase
         return new McpServer(
             new ZoektClient('http://zoekt.test', $mock),
             $repoManager,
-            $indexer,
             new ApiController(),
             $mock,
             $tokens,
+            new RepoWriter($repoManager, $indexer),
         );
     }
 

@@ -10,6 +10,14 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-23
+
+### Added — "automation" (inbound webhooks + authenticated write API, default deny — still stateless, see D-016)
+- **GitHub / GitLab webhooks → auto re-index**: `POST /webhook/github` (HMAC-SHA256 `X-Hub-Signature-256` signature verified over the raw body, `hash_equals`) and `POST /webhook/gitlab` (`X-Gitlab-Token` header, constant-time comparison). Secrets via `config/webhooks.php` (+ gitignored `.local` variant) or env `WEBHOOK_<PROVIDER>_SECRET` / `WEBHOOK_<PROVIDER>_TOKEN` (new `WebhookConfig` service). **Default deny**: unconfigured provider → 403; missing/invalid auth → 401; malformed JSON → 400; non-POST → 405. Only `push` events are acted on; unknown repo → 200 `{"ok":true,"ignored":true}` (reveals nothing); known repo → **synchronous** re-index (same logic as `app:sync --repo`, 502 on failure). No queue, by design.
+- **Write API**: `POST /api/repos` (add + synchronous index) and `DELETE /api/repos/{name}` (remove config entry + clone + index shards), authenticated by the `X-API-Key` header (new `ApiKeyPool` service: `config/api-keys.php` + gitignored `.local` variant, env `CODESEARCH_API_KEYS` / `CODESEARCH_API_KEY`). **Default deny**: no key configured → 403; missing/wrong key → 401 (the key is never logged, only masked, same convention as `app:doctor`). `GET /api/repos` stays public. Add/remove logic extracted into `RepoWriter`, shared with the MCP `add_repo`/`remove_repo` tools.
+- OpenAPI 3.1 spec updated (version 0.6.0, `automation` tag, `apiKey` security scheme, 4 new operations); `RepoManager::findByUrl()` (URL ↔ configured repo matching).
+- 48 tests (191 total), deterministic with Zoekt up **and** down; EN doc pages: Webhooks, API Keys; decision D-016.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added — "developer experience" (still stateless, see D-015)

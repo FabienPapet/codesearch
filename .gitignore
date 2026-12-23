@@ -15,6 +15,10 @@
 /config/repos.local.php
 # Clés d'API réelles (tableaux par provider) — voir tokens.php.example
 /config/tokens.php
+# Secrets des webhooks entrants (GitHub/GitLab) — voir webhooks.php.example
+/config/webhooks.local.php
+# Clés d'API d'écriture (POST/DELETE /api/repos) — voir api-keys.php.example
+/config/api-keys.local.php
 # Requêtes de recherche sauvegardées personnelles — voir saved-searches.php.example
 /config/saved-searches.local.php
 ###< codesearch ###

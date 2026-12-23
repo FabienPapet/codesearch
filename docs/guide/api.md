@@ -12,6 +12,10 @@ integration) only ever sees lowercase keys.
 | `GET /api/search?q=…&num=50&ctx=0` | Search (normalized JSON, lowercase keys) |
 | `GET /api/repos` | Indexed repositories (Zoekt stats) |
 | `GET /api/browse?provider=github\|gitlab&q=…` | GitHub/GitLab exploration (requires a token for private repos) |
+| `POST /api/repos` | Add a repository + index it (requires `X-API-Key`, see [API Keys](/guide/api-keys)) |
+| `DELETE /api/repos/{name}` | Remove a repository (requires `X-API-Key`, see [API Keys](/guide/api-keys)) |
+| `POST /webhook/github` | GitHub webhook → auto re-index (HMAC signature, see [Webhooks](/guide/webhooks)) |
+| `POST /webhook/gitlab` | GitLab webhook → auto re-index (token, see [Webhooks](/guide/webhooks)) |
 | `GET /healthz` | Liveness probe (app + zoekt state) |
 | `GET /file?repo=…&path=…&line=…` | File viewer (from the index, falls back to the clone) |
 | `GET /file/raw?repo=…&path=…` | Raw file content |

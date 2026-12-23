@@ -36,6 +36,14 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\WebhookConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\ApiKeyPool:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\SavedSearchManager:
         arguments:
             $projectDir: '%kernel.project_dir%'
@@ -60,3 +68,14 @@ when@test:
                 $dataDir: '%app.data_dir%'
                 $projectDir: '%kernel.project_dir%'
                 $localFileOverride: '%kernel.project_dir%/var/repos.local-test.php'
+
+        # Secrets/clés lus dans un projectDir factice (var/, gitignoré, absent) :
+        # les tests fonctionnels voient toujours la config fichier vide →
+        # default deny déterministe ; les secrets de test viennent de putenv().
+        App\Service\WebhookConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        App\Service\ApiKeyPool:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
