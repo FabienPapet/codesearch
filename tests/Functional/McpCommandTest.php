@@ -52,20 +52,25 @@ final class McpCommandTest extends TestCase
             'search', 'repos', 'read_file', 'search_repos', 'add_repo', 'remove_repo', 'health',
         ], $names);
 
-        // 3. tools/call search : contenu textuel JSON structure, quel que soit
-        //    l'etat de Zoekt (en ligne -> ok:true ; absent -> isError:true).
+        // 3. tools/call search : quel que soit l'etat de Zoekt (present en local,
+        //    absent en CI), la reponse est un contenu textuel non vide ; Zoekt en
+        //    ligne -> payload JSON {ok:true,...} ; absent -> isError + message brut.
         $content = $lines[2]['result']['content'];
         $this->assertCount(1, $content);
         $this->assertSame('text', $content[0]['type']);
+        $this->assertNotSame('', $content[0]['text']);
 
         $payload = json_decode((string) $content[0]['text'], true);
-        $this->assertIsArray($payload);
-        $this->assertArrayHasKey('ok', $payload);
-        if (($payload['ok'] ?? false) === true) {
-            $this->assertArrayHasKey('data', $payload);
-        } else {
-            $this->assertTrue($lines[2]['result']['isError'] ?? false);
+        if (($lines[2]['result']['isError'] ?? false) === true) {
+            // Zoekt absent : le texte est le message d'erreur brut (pas du JSON).
+            $this->assertNull($payload);
             $this->assertNotSame('', $content[0]['text']);
+        } else {
+            // Zoekt en ligne : payload JSON structure.
+            $this->assertIsArray($payload);
+            $this->assertArrayHasKey('ok', $payload);
+            $this->assertTrue($payload['ok']);
+            $this->assertArrayHasKey('data', $payload);
         }
     }
 
