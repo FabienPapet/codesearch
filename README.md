@@ -13,6 +13,8 @@ Self-hosted code search engine — a [Sourcebot](https://sourcebot.dev) equivale
 - **Repositories**: GitHub, GitLab, or any git repo (https/git/ssh/file URL).
 - **Stateless**: the config (`config/repos.php`) is the source of truth; `data/` (index + clones) is a
   disposable build artifact that `make rebuild` recreates from scratch, no cache.
+- **Developer experience**: terminal search (`app:search`, grep-like exit codes), OpenAPI 3.1 spec +
+  Redoc docs page, shields-style SVG badges, MCP server, Prometheus metrics.
 - **Deployment**: local (PHP), Docker Compose, or **Kubernetes in sidecar pattern** (Zoekt in a
   sibling container of the pod, shared index volume, hot reload).
 
@@ -116,8 +118,14 @@ On pod startup (empty volume), `app:build` runs automatically (`AUTOBUILD=1`).
 | `GET /opensearch.xml` | OpenSearch 1.1 descriptor → browser search engine |
 | `GET /saved`, `GET /saved/{name}`, `GET /api/saved` | pinned queries from versionable config |
 | `GET /widget`, `GET /widget/search?q=…` | embeddable search widget (plain HTML) |
+| `GET /api/openapi.json` | OpenAPI 3.1 spec (`config/openapi.php`, versionable config) |
+| `GET /api/doc` | interactive API documentation (Redoc, CDN — no build step) |
+| `GET /badge.svg`, `GET /badge/{repo}.svg` | shields-style SVG badges (generated per request) |
 
-CLI diagnostic: `php bin/console app:doctor` (Zoekt binaries, sidecar health, token ping, repo reachability, `data/` writability).
+CLI: `php bin/console app:search <query>` — Zoekt search in the terminal with
+grep-like exit codes (0 = match, 1 = none, 2 = error) and table/json/csv
+output; `php bin/console app:doctor` (Zoekt binaries, sidecar health, token
+ping, repo reachability, `data/` writability).
 
 ## MCP server
 

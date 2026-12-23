@@ -6,6 +6,14 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Ajouté — « developer experience » (toujours sans état, voir D-015)
+- **`app:search`** : recherche de code dans le terminal (Zoekt) — formats table/json/csv, codes de sortie type grep (0 = résultat, 1 = aucun, 2 = erreur : options invalides ou Zoekt injoignable), options `--repo`, `--num`, `--ctx`, `--format`, `--case-sensitive`. Doc : guide CLI Search.
+- **Spec OpenAPI 3.1** : `config/openapi.php` (fichier de config versionnable, relu à chaque requête) servi sur `GET /api/openapi.json` + page de doc interactive Redoc (CDN, sans build npm — stateless) sur `GET /api/doc`.
+- **Badges SVG style shields.io** : `GET /badge.svg` (dépôts configurés) et `GET /badge/{repo}.svg` (dépôt indexé : vert/rouge, gris « unknown » si Zoekt absent) — générés par requête, `Cache-Control: max-age=60`, texte dynamique échappé (`htmlspecialchars` ENT_QUOTES), jamais de 500.
+- 44 tests (total 143) ; pages de doc EN : CLI Search, OpenAPI, Badges ; décision D-015.
+
 ## [0.3.0] - 2026-12-23
 
 ### Ajouté

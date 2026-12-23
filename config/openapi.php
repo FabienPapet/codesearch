@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+// Spécification OpenAPI 3.1 de l'API HTTP publique de CodeSearch.
+//
+// Fichier de configuration versionnable (même pattern que
+// config/saved-searches.php ou config/repos.php) : la spec vit dans le repo,
+// est relue à chaque requête par App\Service\OpenApiSpec puis servie sur
+// GET /api/openapi.json. Aucune base de données, aucun état serveur.
+//
+// Version : garder `info.version` synchronisé avec CHANGELOG.md à chaque
+// release. La page de documentation interactive (GET /api/doc) charge cette
+// spec via Redoc (CDN, sans étape de build npm — voir ADR D-015).
+//
+// Structure OpenAPI 3.1 : https://spec.openapis.org/oas/v3.1.0.html
+
+return [
+    'openapi' => '3.1.0',
+    'info' => [
+        'title' => 'CodeSearch',
+        'version' => '0.5.0',
+        'summary' => 'Self-hosted code search engine (Zoekt backend)',
+        'description' => <<<'MD'
+            Public HTTP surface of CodeSearch: full-text and regex code search
+            over indexed GitHub/GitLab repositories, repository listing, saved
+            searches, Prometheus metrics, OpenSearch descriptor, SVG badges and
+            an embeddable widget. All endpoints are stateless reads.
+            MD,
+        'license' => [
+            'name' => 'MIT',
+        ],
+    ],
+    'servers' => [
+        [
+            'url' => 'http://localhost:8080',
+            'description' => 'Default local development server (app:serve)',
+        ],
+    ],
+    'tags' => [
+        ['name' => 'search', 'description' => 'Code search and repository browsing'],
+        ['name' => 'saved', 'description' => 'Pinned queries from versionable config'],
+        ['name' => 'ops', 'description' => 'Monitoring, health and documentation'],
+        ['name' => 'badges', 'description' => 'Shields-style SVG badges'],
+        ['name' => 'widget', 'description' => 'Embeddable search widget (plain HTML)'],
+    ],
+    'paths' => [
+        '/api/search' => [
+            'get' => [
+                'tags' => ['search'],
+                'summary' => 'Search the Zoekt index',
+                'description' => 'Full-text and regex search. The `q` parameter is a Zoekt query passed through mostly as-is (see the Query Syntax guide): `regex:`, `repo:`, `file:`, `lang:`, `sym:`, `case:`, negation and booleans.',
+                'parameters' => [
+                    ['name' => 'q', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Zoekt query (e.g. `regex:func \\w+\\(`, `repo:zoekt TODO`, `-deprecated`).'],
+                    ['name' => 'num', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'default' => 50], 'description' => 'Maximum number of file matches.'],
+                    ['name' => 'ctx', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10, 'default' => 0], 'description' => 'Context lines around each match.'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Search performed (Zoekt reachable).',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'error' => ['type' => ['string', 'null']],
+                                        'q' => ['type' => 'string'],
+                                        'data' => ['type' => ['object', 'null'], 'description' => 'Normalized Zoekt response (lowercase keys): `result.filematches[].{repo, filename, matches[].{linenum, fragments[]}}`.'],
+                                    ],
+                                ],
+                                'example' => ['ok' => true, 'error' => null, 'q' => 'TokenPool', 'data' => ['result' => ['filematches' => []]]],
+                            ],
+                        ],
+                    ],
+                    '400' => ['description' => 'Missing `q` parameter.'],
+                    '502' => ['description' => 'Zoekt unreachable or returned an error.'],
+                ],
+            ],
+        ],
+        '/api/repos' => [
+            'get' => [
+                'tags' => ['search'],
+                'summary' => 'List indexed repositories',
+                'description' => 'Repositories present in the Zoekt index (repo-only query).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'Repository list.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok', 'repos'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'repos' => ['type' => 'array', 'items' => ['type' => 'object'], 'description' => 'Zoekt repo stats: `name`, `url`, `indextime`, `branches`, `files`, `size`, …'],
+                                    ],
+                                ],
+                                'example' => ['ok' => true, 'repos' => [['name' => 'zoekt', 'files' => 374]]],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/api/browse' => [
+            'get' => [
+                'tags' => ['search'],
+                'summary' => 'Browse GitHub/GitLab repositories',
+                'description' => 'Repository discovery for the "add repository" form. Requires an API token in the pool for private results and higher rate limits.',
+                'parameters' => [
+                    ['name' => 'provider', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['github', 'gitlab'], 'default' => 'github'], 'description' => 'Hosting provider to browse.'],
+                    ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Search query (GitHub: repositories search; GitLab: project search).'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'Repository candidates.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok', 'items'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'provider' => ['type' => 'string'],
+                                        'items' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'full_name' => ['type' => 'string'], 'url' => ['type' => 'string'], 'description' => ['type' => ['string', 'null']], 'stars' => ['type' => ['integer', 'null']]]]],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    '502' => ['description' => 'Provider unreachable, unknown provider, or rate-limited after token failover.'],
+                ],
+            ],
+        ],
+        '/api/saved' => [
+            'get' => [
+                'tags' => ['saved'],
+                'summary' => 'List saved searches',
+                'description' => 'Pinned queries declared in the versionable config files (config/saved-searches.php + optional gitignored .local variant).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'Saved searches.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['ok', 'searches'],
+                                    'properties' => [
+                                        'ok' => ['type' => 'boolean'],
+                                        'searches' => ['type' => 'array', 'items' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'query' => ['type' => 'string'], 'description' => ['type' => 'string']]]],
+                                    ],
+                                ],
+                                'example' => ['ok' => true, 'searches' => [['name' => 'todo-fixme', 'query' => 'TODO|FIXME|HACK', 'description' => 'Notes de développement']]],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/metrics' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'Prometheus metrics',
+                'description' => 'Prometheus text exposition format 0.0.4. Gauges computed per request (stateless): configured repos, Zoekt health/ready, index stats, build age.',
+                'responses' => [
+                    '200' => [
+                        'description' => 'Metrics.',
+                        'content' => [
+                            'text/plain' => [
+                                'schema' => ['type' => 'string'],
+                                'example' => "# HELP codesearch_repos_indexed Nombre de dépôts configurés\n# TYPE codesearch_repos_indexed gauge\ncodesearch_repos_indexed 4\ncodesearch_zoekt_up 1\ncodesearch_zoekt_ready 1\n",
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/opensearch.xml' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'OpenSearch 1.1 descriptor',
+                'description' => 'Lets browsers (Chrome/Firefox/Safari) add CodeSearch as a search engine. The URL template is built from the request host, so the descriptor is valid behind any domain.',
+                'responses' => [
+                    '200' => [
+                        'description' => 'OpenSearch description XML.',
+                        'content' => [
+                            'application/opensearchdescription+xml' => [
+                                'schema' => ['type' => 'string', 'format' => 'binary'],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/badge.svg' => [
+            'get' => [
+                'tags' => ['badges'],
+                'summary' => 'SVG badge: repositories indexed',
+                'description' => 'Shields-style two-section badge. Label "repos indexed", value = number of configured repositories (green when > 0, light grey when 0). Generated per request, cached 60s.',
+                'responses' => [
+                    '200' => [
+                        'description' => 'SVG image.',
+                        'content' => [
+                            'image/svg+xml' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/badge/{repo}.svg' => [
+            'get' => [
+                'tags' => ['badges'],
+                'summary' => 'SVG badge: repository indexed',
+                'description' => 'Label "repo", value = repository slug (green when the repo is in the Zoekt index, red otherwise, grey "unknown" when Zoekt is unreachable). Badges never return 500.',
+                'parameters' => [
+                    ['name' => 'repo', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Repository slug (lowercase, e.g. `zoekt`). Dynamic text is XML-escaped.'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'SVG image.',
+                        'content' => [
+                            'image/svg+xml' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/widget' => [
+            'get' => [
+                'tags' => ['widget'],
+                'summary' => 'Embeddable search widget (home)',
+                'description' => 'Plain-HTML search form + iframe embed snippet, no JavaScript and no cookies. Sends `X-Frame-Options: SAMEORIGIN`.',
+                'parameters' => [
+                    ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Prefilled query.'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'HTML page.',
+                        'content' => ['text/html' => ['schema' => ['type' => 'string']]],
+                    ],
+                ],
+            ],
+        ],
+        '/widget/search' => [
+            'get' => [
+                'tags' => ['widget'],
+                'summary' => 'Embeddable search widget (results)',
+                'description' => 'Simplified HTML results, designed to be embedded in an iframe. Degrades gracefully when Zoekt is absent (message, never a 500).',
+                'parameters' => [
+                    ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Query to run.'],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'HTML fragment.',
+                        'content' => ['text/html' => ['schema' => ['type' => 'string']]],
+                    ],
+                ],
+            ],
+        ],
+        '/healthz' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'Liveness probe',
+                'description' => 'The app is alive even when Zoekt is down (graceful degradation).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'Health envelope.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['status', 'zoekt', 'time'],
+                                    'properties' => [
+                                        'status' => ['type' => 'string', 'example' => 'ok'],
+                                        'zoekt' => ['type' => 'boolean', 'description' => 'Zoekt sidecar reachable.'],
+                                        'time' => ['type' => 'string', 'format' => 'date-time'],
+                                    ],
+                                ],
+                                'example' => ['status' => 'ok', 'zoekt' => true, 'time' => '2026-12-23T09:00:00+01:00'],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        '/file' => [
+            'get' => [
+                'tags' => ['search'],
+                'summary' => 'File viewer (syntax highlighted)',
+                'description' => 'Serves a file from the Zoekt index, falling back to the on-disk git clone.',
+                'parameters' => [
+                    ['name' => 'repo', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Repository slug.'],
+                    ['name' => 'path', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'File path inside the repository.'],
+                    ['name' => 'line', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0, 'default' => 0], 'description' => 'Line to scroll to.'],
+                    ['name' => 'q', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Original query (kept for context).'],
+                ],
+                'responses' => [
+                    '200' => ['description' => 'HTML file view.', 'content' => ['text/html' => ['schema' => ['type' => 'string']]]],
+                    '404' => ['description' => 'Missing parameters or file not found in the index.'],
+                ],
+            ],
+        ],
+        '/file/raw' => [
+            'get' => [
+                'tags' => ['search'],
+                'summary' => 'Raw file content',
+                'description' => 'Raw bytes of a file (Zoekt /print first, disk clone fallback).',
+                'parameters' => [
+                    ['name' => 'repo', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Repository slug.'],
+                    ['name' => 'path', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'File path inside the repository.'],
+                ],
+                'responses' => [
+                    '200' => ['description' => 'Raw content.', 'content' => ['text/plain' => ['schema' => ['type' => 'string']]]],
+                    '400' => ['description' => 'Missing `repo` or `path` parameter.'],
+                    '404' => ['description' => 'File not found.'],
+                ],
+            ],
+        ],
+        '/api/openapi.json' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'This OpenAPI 3.1 specification',
+                'description' => 'Serves the specification defined in `config/openapi.php` (versionable config file, read per request).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'OpenAPI document.',
+                        'content' => ['application/json' => ['schema' => ['type' => 'object']]],
+                    ],
+                ],
+            ],
+        ],
+        '/api/doc' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'Interactive API documentation (Redoc)',
+                'description' => 'Minimal HTML page rendering this specification with Redoc, loaded from a CDN (no npm build step — keeps the app stateless).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'HTML page.',
+                        'content' => ['text/html' => ['schema' => ['type' => 'string']]],
+                    ],
+                ],
+            ],
+        ],
+    ],
+];

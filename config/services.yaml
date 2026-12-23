@@ -40,6 +40,10 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\OpenApiSpec:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\GitManager:
         arguments:
             $reposDir: '%app.data_dir%/repos'

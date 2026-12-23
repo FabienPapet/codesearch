@@ -10,6 +10,14 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+### Added — "developer experience" (still stateless, see D-015)
+- **`app:search`**: code search in the terminal (Zoekt) — table/json/csv formats, grep-like exit codes (0 = match, 1 = no match, 2 = error: invalid options or Zoekt unreachable), options `--repo`, `--num`, `--ctx`, `--format`, `--case-sensitive`. Docs: CLI Search guide.
+- **OpenAPI 3.1 spec**: `config/openapi.php` (versionable config file, read per request) served at `GET /api/openapi.json` + interactive Redoc docs page (CDN, no npm build — stateless) at `GET /api/doc`.
+- **Shields-style SVG badges**: `GET /badge.svg` (configured repos) and `GET /badge/{repo}.svg` (repo indexed: green/red, grey "unknown" when Zoekt is down) — generated per request, `Cache-Control: max-age=60`, dynamic text escaped (`htmlspecialchars` ENT_QUOTES), never a 500.
+- 44 tests (143 total); EN doc pages: CLI Search, OpenAPI, Badges; decision D-015.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

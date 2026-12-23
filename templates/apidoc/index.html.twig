@@ -1,0 +1,18 @@
+{# Page de documentation API : Redoc rendu depuis un CDN (aucune étape de
+   build npm, l'app reste stateless — voir ADR D-015). #}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CodeSearch — Documentation API</title>
+    <link rel="icon" href="data:,">
+    <script src="https://unpkg.com/redoc@latest/bundles/redoc.standalone.js"></script>
+    <style>
+        body { margin: 0; }
+    </style>
+</head>
+<body>
+    <redoc spec-url="{{ path('api_openapi') }}"></redoc>
+</body>
+</html>
