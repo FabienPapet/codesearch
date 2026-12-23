@@ -14,9 +14,10 @@ use Symfony\Component\Routing\Attribute\Route;
  *
  *   - GET /badge.svg         : « repos indexed » + nombre de dépôts configurés
  *                              (vert si > 0, gris clair si 0)
- *   - GET /badge/{repo}.svg : « repo » + slug ; vert si le dépôt est indexé
- *                              par Zoekt, rouge sinon, gris « unknown » si
- *                              Zoekt est injoignable.
+ *   - GET /badge/{repo}.svg : « repo » + slug ; la couleur porte l'état :
+ *                              vert si le dépôt est indexé par Zoekt, rouge
+ *                              s'il est absent de l'index, gris si Zoekt est
+ *                              injoignable (état inconnu).
  *
  * Un badge ne renvoie JAMAIS de 500 : dégradation propre (gris) quand le
  * moteur est absent. Tout texte dynamique est échappé (ENT_QUOTES) : un nom
@@ -54,10 +55,11 @@ final class BadgeController
     #[Route('/badge/{repo}.svg', name: 'badge_repo', requirements: ['repo' => '[^/]+'], methods: ['GET'])]
     public function repoBadge(string $repo): Response
     {
-        $value = 'unknown';
+        // La valeur est toujours le slug du dépôt (identifié par le badge) ;
+        // seule la COULEUR porte l'état : vert = indexé, rouge = absent de
+        // l'index, gris = Zoekt injoignable (état inconnu). Jamais de 500.
         $color = self::GREY;
 
-        // Zoekt injoignable → badge neutre, jamais un 500.
         if ($this->zoekt->health()) {
             $slug = strtolower($repo);
             $indexed = false;
@@ -68,11 +70,10 @@ final class BadgeController
                     break;
                 }
             }
-            $value = $repo;
             $color = $indexed ? self::GREEN : self::RED;
         }
 
-        return $this->svg('repo', $value, $color);
+        return $this->svg('repo', $repo, $color);
     }
 
     /**

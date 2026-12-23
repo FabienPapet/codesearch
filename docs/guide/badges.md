@@ -6,7 +6,7 @@ external badge service, no state (D-014). Two badges are available:
 | Badge | Label | Value | Color |
 |---|---|---|---|
 | `GET /badge.svg` | `repos indexed` | number of configured repositories (`config/repos.php`) | green `#4c1` when > 0, light grey when 0 |
-| `GET /badge/{repo}.svg` | `repo` | the repository slug | green when the repo is in the Zoekt index, red when it is not, grey `unknown` when Zoekt is unreachable |
+| `GET /badge/{repo}.svg` | `repo` | the repository slug (always shown) | green when the repo is in the Zoekt index, red when it is not, grey when Zoekt is unreachable (state unknown) |
 
 ```markdown
 ![repos indexed](https://your-host/badge.svg)
@@ -28,8 +28,9 @@ external badge service, no state (D-014). Two badges are available:
 ## How the "indexed" state is determined
 
 `/badge/{repo}.svg` asks Zoekt for its repository list (repo-only query) and
-matches the slug (case-insensitive). When Zoekt is down, the badge degrades to
-a grey `unknown` instead of failing — consistent with the app's graceful
+matches the slug (case-insensitive). The value is always the slug itself; only
+the colour carries the state. When Zoekt is down, the value section turns grey
+(state unknown) instead of failing — consistent with the app's graceful
 degradation policy (`/healthz`, widget).
 
 ## Embedding
