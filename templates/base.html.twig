@@ -18,6 +18,7 @@
         <a href="{{ path('repos_index') }}" class="{{ app.request.attributes.get('_route') starts with 'repos' ? 'active' : '' }}">Dépôts</a>
         <a href="{{ path('saved_index') }}" class="{{ app.request.attributes.get('_route') starts with 'saved' or app.request.attributes.get('_route') == 'api_saved' ? 'active' : '' }}">Requêtes</a>
         <a href="{{ path('widget') }}" class="{{ app.request.attributes.get('_route') starts with 'widget' ? 'active' : '' }}">Widget</a>
+        <a href="{{ path('status') }}" class="{{ app.request.attributes.get('_route') == 'status' ? 'active' : '' }}">Statut</a>
     </nav>
     <div class="topbar-right">
         <span class="zoekt-pill {{ zoektOnline is defined and zoektOnline ? 'ok' : 'ko' }}"

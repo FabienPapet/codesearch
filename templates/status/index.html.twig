@@ -1,0 +1,113 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Statut — CodeSearch{% endblock %}
+
+{% block content %}
+    <h1>Statut</h1>
+
+    <p class="muted small">
+        État vivant, recalculé à chaque requête — aucune donnée n'est persistée.
+        Version JSON lisible par une machine : <a href="{{ path('status_json') }}">/status.json</a>.
+    </p>
+
+    <div class="two-cols">
+        <section class="panel">
+            <h2>Application</h2>
+            <table class="table">
+                <tbody>
+                <tr>
+                    <th>Version</th>
+                    <td><code>{{ application.version }}</code></td>
+                </tr>
+                <tr>
+                    <th>PHP</th>
+                    <td><code>{{ application.php }}</code></td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel">
+            <h2>Moteur de recherche</h2>
+            <table class="table">
+                <tbody>
+                <tr>
+                    <th>Zoekt</th>
+                    <td>
+                        <span class="zoekt-pill {{ zoekt.online ? 'ok' : 'ko' }}">
+                            <span class="dot"></span> {{ zoekt.online ? 'en ligne' : 'hors ligne' }}
+                        </span>
+                    </td>
+                </tr>
+                <tr>
+                    <th>Adresse</th>
+                    <td><code>{{ zoekt.address }}</code></td>
+                </tr>
+                <tr>
+                    <th>Dépôts configurés</th>
+                    <td>{{ repos.configured }}</td>
+                </tr>
+                <tr>
+                    <th>Dépôts indexés</th>
+                    <td>
+                        {% if repos.indexed is null %}
+                            <span class="muted">inconnu (Zoekt hors ligne)</span>
+                        {% else %}
+                            <span class="ok-text">{{ repos.indexed }}</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel">
+            <h2>Contenu</h2>
+            <table class="table">
+                <tbody>
+                <tr>
+                    <th>Requêtes sauvegardées</th>
+                    <td>{{ saved_searches }}</td>
+                </tr>
+                <tr>
+                    <th>Webhooks</th>
+                    <td>{{ webhooks.configured ? '<span class="ok-text">configurés</span>' : '<span class="muted">non configurés (default deny)</span>'|raw }}</td>
+                </tr>
+                <tr>
+                    <th>Clés d'API</th>
+                    <td>{{ api_keys.configured ? '<span class="ok-text">configurées</span>' : '<span class="muted">aucune (écriture désactivée)</span>'|raw }}</td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <section class="panel">
+            <h2>Protection</h2>
+            <table class="table">
+                <tbody>
+                <tr>
+                    <th>Rate limiting</th>
+                    <td>
+                        {% if rate_limits.configured %}
+                            <span class="ok-text">actif</span>
+                            <span class="muted small">({{ rate_limits.rules|join(', ') }})</span>
+                        {% else %}
+                            <span class="muted">désactivé (opt-in : config/rate-limits.php)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                <tr>
+                    <th>CORS</th>
+                    <td>
+                        {% if cors.configured %}
+                            <span class="ok-text">configuré</span>
+                        {% else %}
+                            <span class="muted">désactivé (opt-in : config/cors.php)</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+{% endblock %}

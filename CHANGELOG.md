@@ -6,6 +6,16 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+### Ajouté — « operations & hardening » (toujours sans état, voir D-017/D-018)
+- **Page de statut** : `GET /status` (HTML, UI française, lien dans la navigation) et `GET /status.json` (même données en JSON) — état vivant recalculé à chaque requête : version applicative, PHP, sonde Zoekt (en ligne/hors ligne + adresse), dépôts configurés/indexés (`null` plutôt qu'un 0 mensonger quand Zoekt est absent), requêtes sauvegardées, webhooks/clés d'API configurés (oui/non), règles de rate limiting, CORS.
+- **En-tête `X-CodeSearch-Version`** sur **toutes** les réponses HTTP ; valeur unique : `info.version` de `config/openapi.php` (service `AppVersion`), synchronisée avec le CHANGELOG à chaque release.
+- **Rate limiting HTTP opt-in, déclaratif** : `config/rate-limits.php` (+ variante `.local` gitignorée) — règles nommées `anonymous` (par IP cliente) et `api_key` (par clé masquée), fenêtre glissante en mémoire éphémère (D-018), restriction optionnelle par préfixes de chemin (`paths`). Dépassé : 429 + `Retry-After` + JSON `{ok:false, error, retry_after}` ; en-têtes `X-RateLimit-Limit/-Remaining/-Reset` sur toute réponse passant par une règle. Opt-in : aucun fichier → aucune limitation (comportement historique).
+- **CORS opt-in, déclaratif** : `config/cors.php` (+ `.local` gitignorée) — origines autorisées (exactes ou `*`), en-têtes de preflight, credentials. Preflight `OPTIONS` court-circuité en 204 immédiat (avant le routeur) ; requêtes réelles : `Access-Control-Allow-Origin` toujours renvoyé explicitement (jamais `*`) + `Vary: Origin`.
+- Spec OpenAPI 3.1 mise à jour (version 0.7.0, chemins `/status` + `/status.json`, réponse 429 documentée, en-tête de version décrit).
+- 35 tests (total 226), déterministes avec Zoekt up **et** down ; pages de doc EN : Status, Rate Limiting, CORS ; décisions D-017 (page de statut + header de version) et D-018 (rate limiting en mémoire = choix « sans état »).
+
 ## [0.6.0] - 2026-12-23
 
 ### Ajouté — « automation » (webhooks entrants + API d'écriture authentifiée, default deny — toujours sans état, voir D-016)

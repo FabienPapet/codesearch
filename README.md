@@ -114,6 +114,7 @@ On pod startup (empty volume), `app:build` runs automatically (`AUTOBUILD=1`).
 | `POST /api/repos`, `DELETE /api/repos/{name}` | write API (requires `X-API-Key`, default deny — see [API keys guide](docs/guide/api-keys.md)) |
 | `POST /webhook/github`, `POST /webhook/gitlab` | inbound webhooks → auto re-index (default deny — see [Webhooks guide](docs/guide/webhooks.md)) |
 | `GET /healthz` | liveness probe (app + zoekt state) |
+| `GET /status`, `GET /status.json` | operational status (version, Zoekt probe, counts — see [Status guide](docs/guide/status.md)) |
 | `GET /file?repo=…&path=…&line=…` | file viewer (from the index, falls back to the clone) |
 | `GET /file/raw?repo=…&path=…` | raw file content |
 | `GET /metrics` | Prometheus gauges (computed per request, no state) |
@@ -156,6 +157,20 @@ v0.6.0 keeps the index fresh without cron:
   `X-API-Key` header (default deny: no key configured → 403). Keys:
   `config/api-keys.php` / `CODESEARCH_API_KEYS` / `CODESEARCH_API_KEY`. See
   the [API keys guide](docs/guide/api-keys.md).
+
+## Operations
+
+v0.7.0 adds operational hardening, all opt-in or stateless:
+
+- **Status page** — `GET /status` (HTML) / `GET /status.json`: live instance
+  state (version, Zoekt probe, repo counts, feature configuration). Every
+  response carries `X-CodeSearch-Version`. See the
+  [Status guide](docs/guide/status.md).
+- **Rate limiting** — declarative sliding-window limits (`anonymous` per IP,
+  `api_key` per key), off by default: `config/rate-limits.php`. See the
+  [Rate limiting guide](docs/guide/rate-limiting.md).
+- **CORS** — declarative allowed origins, off by default:
+  `config/cors.php`. See the [CORS guide](docs/guide/cors.md).
 
 ## Configuration
 

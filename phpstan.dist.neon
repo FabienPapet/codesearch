@@ -63,9 +63,16 @@ parameters:
                 - src
                 - tests
         -
-            # Assertions PHPUnit comparant deux valeurs que PHPStan résout
-            # comme identiques (ex. attente littérale == valeur de test).
+            # getSubscribedEvents() : PHPStan lvl 9 ne valide pas la shape d'un
+            # tableau littéral contre array<string, list<array{method, priority}>>
+            # (les listeners Symfony sont typés par convention, pas par shape).
+            message: '%Method .+::getSubscribedEvents\(\) should return .+ but returns .+%'
+            paths:
+                - src/EventSubscriber
+        -
+            # Assertions PHPUnit que PHPStan résout comme toujours vraies (ex.
+            # assertFalse sur un booléen déjà narrowé par le shape de retour).
             # L'assertion reste meaningful à l'exécution ; on la tolère en test.
-            message: '%Call to method .+::assert.+ with .+ and .+ will always evaluate to true%'
+            message: '%Call to method .+::assert.+ with .+ will always evaluate to true%'
             paths:
                 - tests

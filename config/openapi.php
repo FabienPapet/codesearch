@@ -19,15 +19,23 @@ return [
     'openapi' => '3.1.0',
     'info' => [
         'title' => 'CodeSearch',
-        'version' => '0.6.0',
+        'version' => '0.7.0',
         'summary' => 'Self-hosted code search engine (Zoekt backend)',
         'description' => <<<'MD'
             Public HTTP surface of CodeSearch: full-text and regex code search
             over indexed GitHub/GitLab repositories, repository listing, saved
-            searches, Prometheus metrics, OpenSearch descriptor, SVG badges and
-            an embeddable widget. Reads are stateless and public; the write API
+            searches, Prometheus metrics, OpenSearch descriptor, SVG badges,
+            an embeddable widget and an operational status page (/status).
+            Reads are stateless and public; the write API
             (POST/DELETE /api/repos) is authenticated with an X-API-Key header
             and default-deny, and the webhook receivers re-index on push.
+
+            Every HTTP response carries an `X-CodeSearch-Version` header (the
+            app version, same value as `info.version`). Two opt-in hardening
+            layers are config-file driven: rate limiting (`config/rate-limits.php`,
+            429 + `Retry-After` when a rule is exceeded) and CORS
+            (`config/cors.php`). Both are disabled by default — see the
+            Rate Limiting and CORS guides.
             MD,
         'license' => [
             'name' => 'MIT',
@@ -88,6 +96,7 @@ return [
                         ],
                     ],
                     '400' => ['description' => 'Missing `q` parameter.'],
+                    '429' => ['description' => 'Rate limit exceeded (opt-in: `config/rate-limits.php`). Carries a `Retry-After` header and an `{"ok": false, "error": "…", "retry_after": N}` body.'],
                     '502' => ['description' => 'Zoekt unreachable or returned an error.'],
                 ],
             ],
@@ -332,6 +341,49 @@ return [
                             ],
                         ],
                     ],
+                ],
+            ],
+        ],
+        '/status' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'Operational status page (HTML)',
+                'description' => 'Live status, recomputed per request (nothing persisted): Zoekt connectivity and address, configured/indexed repositories, saved searches, webhooks and API keys configured (yes/no), rate-limiting rules, CORS, app and PHP version. Every response also carries the `X-CodeSearch-Version` header.',
+                'responses' => [
+                    '200' => ['description' => 'HTML status page (French UI).', 'content' => ['text/html' => ['schema' => ['type' => 'string']]]],
+                    '429' => ['description' => 'Rate limit exceeded (opt-in: `config/rate-limits.php`).'],
+                ],
+            ],
+        ],
+        '/status.json' => [
+            'get' => [
+                'tags' => ['ops'],
+                'summary' => 'Operational status (JSON)',
+                'description' => 'Same data as the HTML status page, machine-readable. `repos.indexed` is `null` when Zoekt is unreachable (never a misleading `0`).',
+                'responses' => [
+                    '200' => [
+                        'description' => 'Status envelope.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'required' => ['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'rate_limits', 'cors'],
+                                    'properties' => [
+                                        'application' => ['type' => 'object', 'properties' => ['version' => ['type' => 'string'], 'php' => ['type' => 'string']]],
+                                        'zoekt' => ['type' => 'object', 'properties' => ['online' => ['type' => 'boolean'], 'address' => ['type' => 'string']]],
+                                        'repos' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'integer'], 'indexed' => ['type' => ['integer', 'null'], 'description' => 'Null when Zoekt is unreachable.']]],
+                                        'saved_searches' => ['type' => 'integer'],
+                                        'webhooks' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
+                                        'api_keys' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
+                                        'rate_limits' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean'], 'rules' => ['type' => 'array', 'items' => ['type' => 'string']]]],
+                                        'cors' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
+                                    ],
+                                ],
+                                'example' => ['application' => ['version' => '0.7.0', 'php' => '8.6.0'], 'zoekt' => ['online' => true, 'address' => 'http://127.0.0.1:6070'], 'repos' => ['configured' => 4, 'indexed' => 4], 'saved_searches' => 2, 'webhooks' => ['configured' => false], 'api_keys' => ['configured' => false], 'rate_limits' => ['configured' => false, 'rules' => []], 'cors' => ['configured' => false]],
+                            ],
+                        ],
+                    ],
+                    '429' => ['description' => 'Rate limit exceeded (opt-in: `config/rate-limits.php`).'],
                 ],
             ],
         ],

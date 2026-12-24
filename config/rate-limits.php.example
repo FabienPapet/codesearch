@@ -1,0 +1,34 @@
+<?php
+
+// Exemple de configuration du rate limiting HTTP (opt-in).
+//
+// Copier la structure dans config/rate-limits.local.php (gitignoré) et
+// remplir, ou décommenter directement config/rate-limits.php.
+//
+// Structure : [ 'nom-de-règle' => [ 'limit' => int, 'window' => int, 'paths' => [...] ], ... ]
+//
+//  - 'anonymous' : requêtes sans X-API-Key valide, limitées par IP cliente ;
+//  - 'api_key'   : requêtes avec un X-API-Key valide (config/api-keys.php),
+//                   limitées par clé (masquée dans les compteurs).
+//
+// 'limit' = requêtes max par fenêtre ; 'window' = durée de la fenêtre (s),
+// glissante. 'paths' (optionnel) = préfixes de chemin limités (ex.
+// ['/api/search']) ; absent → tous les chemins.
+//
+// Compteurs en mémoire éphémère (remis à zéro au redémarrage, par
+// instance) — pour une limitation multi-instances, placer un limiteur
+// partagé devant l'application (voir docs/guide/rate-limiting.md, D-018).
+//
+// Opt-in : fichier absent ou vide → aucune limitation, aucun en-tête.
+
+return [
+    // 'anonymous' => [
+    //     'limit' => 60,
+    //     'window' => 60,
+    //     'paths' => ['/api/'],
+    // ],
+    // 'api_key' => [
+    //     'limit' => 600,
+    //     'window' => 60,
+    // ],
+];

@@ -1,0 +1,27 @@
+<?php
+
+// Exemple de configuration CORS (opt-in).
+//
+// Copier la structure dans config/cors.local.php (gitignoré) et remplir, ou
+// décommenter directement config/cors.php.
+//
+//  - allowed_origins   : origines autorisées, ex. ['https://example.com']
+//                        ou ['*'] (toutes). Comparaison exacte (insensible
+//                        à la casse) sur l'en-tête Origin de la requête.
+//  - allowed_headers    : en-têtes autorisés en preflight ; vide → écho de
+//                        Access-Control-Request-Headers.
+//  - allow_credentials  : true → Access-Control-Allow-Credentials: true.
+//                        Attention : les navigateurs refusent « * » combiné
+//                        aux credentials — utiliser des origines explicites.
+//
+// Le preflight OPTIONS (avec Origin autorisé) reçoit un 204 immédiat avec
+// Access-Control-Allow-Origin/-Methods/-Headers/-Max-Age; les requêtes
+// réelles reçoivent Access-Control-Allow-Origin + Vary: Origin.
+//
+// Opt-in : fichier absent ou vide → aucun en-tête CORS (défaut).
+
+return [
+    // 'allowed_origins' => ['https://example.com'],
+    // 'allowed_headers' => ['X-Foo', 'X-Bar'],
+    // 'allow_credentials' => false,
+];

@@ -52,6 +52,18 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\AppVersion:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\RateLimitConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\CorsConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\GitManager:
         arguments:
             $reposDir: '%app.data_dir%/repos'
@@ -77,5 +89,16 @@ when@test:
                 $projectDir: '%kernel.project_dir%/var/test-config'
 
         App\Service\ApiKeyPool:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Règles de rate limiting / CORS lues dans le même projectDir factice :
+        # les tests fonctionnels voient la config fichier vide (opt-in → désactivé)
+        # et écrivent var/test-config/*.php à la demande.
+        App\Service\RateLimitConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        App\Service\CorsConfig:
             arguments:
                 $projectDir: '%kernel.project_dir%/var/test-config'

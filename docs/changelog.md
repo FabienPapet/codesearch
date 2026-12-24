@@ -10,6 +10,16 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-24
+
+### Added — "operations & hardening" (still stateless, see D-017/D-018)
+- **Status page**: `GET /status` (HTML, French UI, nav link) and `GET /status.json` (same data as JSON) — live state recomputed per request: app version, PHP, Zoekt probe (online/offline + address), configured/indexed repos (`null` rather than a misleading 0 when Zoekt is down), saved searches, webhooks/API keys configured (yes/no), rate-limit rules, CORS.
+- **`X-CodeSearch-Version` header** on **every** HTTP response; single source of truth: `info.version` in `config/openapi.php` (`AppVersion` service), kept in sync with the changelog at each release.
+- **Opt-in, declarative HTTP rate limiting**: `config/rate-limits.php` (+ gitignored `.local` variant) — named rules `anonymous` (per client IP) and `api_key` (per masked key), ephemeral in-memory sliding window (D-018), optional per-path-prefix restriction (`paths`). Over limit: 429 + `Retry-After` + JSON `{ok:false, error, retry_after}`; `X-RateLimit-Limit/-Remaining/-Reset` headers on every response passing through a rule. Opt-in: no file → no limiting (historical behavior).
+- **Opt-in, declarative CORS**: `config/cors.php` (+ gitignored `.local` variant) — allowed origins (exact or `*`), preflight headers, credentials. `OPTIONS` preflight short-circuited to an immediate 204 (before the router); real requests: `Access-Control-Allow-Origin` always echoed explicitly (never `*`) + `Vary: Origin`.
+- OpenAPI 3.1 spec updated (version 0.7.0, `/status` + `/status.json` paths, 429 response documented, version header described).
+- 35 tests (226 total), deterministic with Zoekt up **and** down; EN doc pages: Status, Rate Limiting, CORS; decisions D-017 (status page + version header) and D-018 (in-memory rate limiting = stateless choice).
+
 ## [0.6.0] - 2026-12-23
 
 ### Added — "automation" (inbound webhooks + authenticated write API, default deny — still stateless, see D-016)
