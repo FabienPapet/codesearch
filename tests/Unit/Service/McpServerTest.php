@@ -415,7 +415,9 @@ final class McpServerTest extends TestCase
         $res = $this->request($server, $this->json(['jsonrpc' => '2.0', 'id' => 31, 'method' => 'tools/list']));
 
         $byName = [];
-        foreach ($res['result']['tools'] as $tool) {
+        /** @var list<array{name: string, annotations: array<string, bool>}> $tools */
+        $tools = $res['result']['tools'];
+        foreach ($tools as $tool) {
             $byName[$tool['name']] = $tool['annotations'];
         }
 

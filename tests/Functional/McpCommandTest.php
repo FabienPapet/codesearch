@@ -52,7 +52,9 @@ final class McpCommandTest extends TestCase
             'search', 'repos', 'read_file', 'search_repos', 'add_repo', 'remove_repo', 'health',
         ], $names);
         $annotations = [];
-        foreach ($lines[1]['result']['tools'] as $tool) {
+        /** @var list<array{name: string, annotations?: array<string, bool>}> $tools */
+        $tools = $lines[1]['result']['tools'];
+        foreach ($tools as $tool) {
             $annotations[$tool['name']] = $tool['annotations'] ?? null;
         }
         $this->assertSame(['readOnlyHint' => true], $annotations['search']);

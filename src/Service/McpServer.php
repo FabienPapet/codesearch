@@ -27,7 +27,7 @@ final class McpServer
     /**
      * Registry des tools MCP : nom => [description, inputSchema, handler].
      *
-     * @var array<string, array{description: string, inputSchema: array<string, mixed>, handler: callable(array<string, mixed>): array<string, mixed>}>
+     * @var array<string, array{description: string, inputSchema: array<string, mixed>, handler: callable(array<string, mixed>): array<string, mixed>, annotations: array<string, bool>}>
      */
     private array $tools;
 

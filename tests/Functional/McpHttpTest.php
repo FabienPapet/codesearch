@@ -178,7 +178,8 @@ final class McpHttpTest extends WebTestCase
         putenv('MCP_HTTP_KEYS=' . self::KEY);
 
         $client = self::createClient();
-        $client->request('POST', '/mcp', [], [], $this->headers(self::KEY), $this->encode([
+        // Batch JSON-RPC (tableau) : refuse par le transport HTTP (-32600).
+        $client->request('POST', '/mcp', [], [], $this->headers(self::KEY), $this->encodeList([
             ['jsonrpc' => '2.0', 'id' => 5, 'method' => 'ping'],
         ]));
 
@@ -245,6 +246,17 @@ final class McpHttpTest extends WebTestCase
     private function encode(array $payload): string
     {
         return json_encode($payload, \JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * Encode une liste JSON (batch JSON-RPC) — variante de encode() dont le
+     * type n'accepte que des pairescle-valeur.
+     *
+     * @param list<array<string, mixed>> $list
+     */
+    private function encodeList(array $list): string
+    {
+        return json_encode($list, \JSON_THROW_ON_ERROR);
     }
 
     /**
