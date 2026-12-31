@@ -22,7 +22,7 @@ final class McpServer
 {
     public const PROTOCOL_VERSION = '2025-06-18';
     public const SERVER_NAME = 'codesearch';
-    public const SERVER_VERSION = '0.8.0';
+    public const SERVER_VERSION = '0.10.0';
 
     /**
      * Registry des tools MCP : nom => [description, inputSchema, handler].

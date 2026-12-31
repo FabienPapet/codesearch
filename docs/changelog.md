@@ -10,6 +10,17 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Added — "OIDC SSO" (human authentication + machine tokens, default deny — see D-021)
+- **OpenID Connect SSO** (issue #3): `symfony/security-bundle` + `oidc_login` firewall (authorization code + PKCE). No local user store — **the IdP is the source of truth** (D-002/D-021): ephemeral session cookie for browsers, versionable access rules (`config/oidc.php` providers + `config/auth.php` `require_login`/`allow_groups`/`allow_emails`, gitignored `.local` patterns), client secret **exclusively** in the environment (`OIDC_<PROVIDER>_SECRET`).
+- **Routes**: `/login` (provider chooser, or "SSO not configured" page), `/oidc/start` (flow start), `/oidc/callback` (code exchange + ID-token/userinfo verification), `/logout` (session destroy + optional RP-initiated logout).
+- **Default deny everywhere**: no provider configured → `/login` explains, guarded routes 403, public search unaffected (back-compat, opt-in like D-017). `require_login: true` → redirect to `/login`; after login, allowed when group/email allowlists match, else 403.
+- **Write API** now accepts `X-API-Key` (historic) **or** `Authorization: Bearer <OIDC access token>` verified against the provider (discovery + JWKS, iss/aud/exp/sub claims, read-only scope enforced). Default deny kept: no key AND no provider → 403; invalid/expired token → 401.
+- **Stateless audit**: structured log lines (`audit` channel) for login/logout + write actions, masked identity (`key:…`/`oidc:<sub>`) — never a secret or token in clear.
+- **Visibility**: `GET /status.json` exposes `oidc.configured` + `oidc.require_login`. OpenAPI 3.1 spec: `bearerAuth` scheme documented on write endpoints.
+- 13 functional tests with a **fake IdP** (no network, no real provider in CI) + unit tests (OidcConfig, AuthConfig, AuthorizationService); EN doc page: OIDC SSO; decision D-021.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added â€” "MCP over HTTP" (stateless transport, opt-in / default deny â€” see D-019)

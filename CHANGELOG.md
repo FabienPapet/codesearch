@@ -6,6 +6,17 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Ajouté — « OIDC SSO » (authentification humaine + tokens machines, default deny — voir D-021)
+- **SSO OpenID Connect** (issue #3) : `symfony/security-bundle` + firewall `oidc_login` (authorization code + PKCE). Aucun magasin d'utilisateurs local — **l'IdP est la source de vérité** (D-002/D-021) : session cookie éphémère côté navigateur, règles d'accès versionables (`config/oidc.php` providers + `config/auth.php` `require_login`/`allow_groups`/`allow_emails`, patterns gitignorés `.local`), secret client **exclusivement** en environnement (`OIDC_<PROVIDER>_SECRET`).
+- **Routes** : `/login` (choix du provider ou page « SSO non configuré »), `/oidc/start` (démarrage du flux), `/oidc/callback` (échange de code + vérification ID token/userinfo), `/logout` (destruction de session + RP-initiated logout optionnel).
+- **Default deny partout** : aucun provider configuré → `/login` explique, routes gardées 403, recherche publique intacte (rétro-compatibilité, opt-in comme D-017). `require_login: true` → redirection vers `/login` ; après connexion, autorisé si groupes/emails autorisés sinon 403.
+- **API d'écriture** : accepte désormais `X-API-Key` (historique) **ou** `Authorization: Bearer <token OIDC>` vérifié contre le provider (découverte + JWKS, claims iss/aud/exp/sub, scope lecture seule imposé). Default deny conservé : ni clé ni provider → 403 ; token invalide/expiré → 401.
+- **Audit stateless** : lignes de log structurées (channel `audit`) pour connexions/déconnexions + actions d'écriture, identité masquée (`key:…`/`oidc:<sub>`) — jamais de secret ni de token en clair.
+- **Visibilité** : `GET /status.json` expose `oidc.configured` + `oidc.require_login`. Spec OpenAPI 3.1 : schéma `bearerAuth` documenté sur les endpoints d'écriture.
+- 13 tests fonctionnels avec un **faux IdP** (aucun réseau, aucun vrai provider en CI) + tests unitaires (OidcConfig, AuthConfig, AuthorizationService) ; page de doc EN : OIDC SSO ; décision D-021.
+
 ## [0.8.0] - 2026-12-31
 
 ### AjoutÃ© â€” Â« MCP over HTTP Â» (transport stateless, opt-in / default deny â€” voir D-019)
