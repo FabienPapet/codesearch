@@ -29,7 +29,7 @@ final class StatusTest extends WebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['WEBHOOK_GITHUB_SECRET', 'WEBHOOK_GITHUB_TOKEN', 'WEBHOOK_GITLAB_SECRET', 'WEBHOOK_GITLAB_TOKEN', 'CODESEARCH_API_KEYS', 'CODESEARCH_API_KEY'] as $key) {
+        foreach (['WEBHOOK_GITHUB_SECRET', 'WEBHOOK_GITHUB_TOKEN', 'WEBHOOK_GITLAB_SECRET', 'WEBHOOK_GITLAB_TOKEN', 'CODESEARCH_API_KEYS', 'CODESEARCH_API_KEY', 'MCP_HTTP_KEYS', 'MCP_HTTP_KEY'] as $key) {
             $this->envBackup[$key] = getenv($key);
             putenv($key);
         }
@@ -56,7 +56,7 @@ final class StatusTest extends WebTestCase
         $this->assertIsArray($json);
 
         // Structure attendue (toujours présente, Zoekt up ou down).
-        $this->assertSame(['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'rate_limits', 'cors'], array_keys($json));
+        $this->assertSame(['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'mcp_http', 'rate_limits', 'cors', 'oidc'], array_keys($json));
 
         // Version de l'application : même source que la spec OpenAPI.
         /** @var AppVersion $appVersion */
@@ -90,6 +90,7 @@ final class StatusTest extends WebTestCase
         // Déterministe : env neutralisées dans setUp → « non configuré ».
         $this->assertFalse($json['webhooks']['configured']);
         $this->assertFalse($json['api_keys']['configured']);
+        $this->assertFalse($json['mcp_http']['configured']);
 
         // Opt-in : rate limiting et CORS désactivés par défaut en test.
         $this->assertFalse($json['rate_limits']['configured']);
@@ -154,6 +155,7 @@ final class StatusTest extends WebTestCase
         // Les env d'authentification alimentent le statut (oui/non).
         putenv('CODESEARCH_API_KEYS=ck_status_test');
         putenv('WEBHOOK_GITHUB_SECRET=hmac-status-test');
+        putenv('MCP_HTTP_KEYS=mcp_status_test');
 
         $client = self::createClient();
         $client->request('GET', '/status.json');
@@ -161,6 +163,7 @@ final class StatusTest extends WebTestCase
         $json = json_decode((string) $client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
         $this->assertTrue($json['api_keys']['configured']);
         $this->assertTrue($json['webhooks']['configured']);
+        $this->assertTrue($json['mcp_http']['configured']);
 
         // Cohérence avec les services sous-jacentes.
         /** @var RateLimitConfig $rateLimitConfig */

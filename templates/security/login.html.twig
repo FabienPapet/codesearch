@@ -1,0 +1,43 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Connexion — CodeSearch{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:420px;margin:3rem auto;text-align:center">
+    <h1 style="margin-top:0">Connexion</h1>
+
+    {% if not configured %}
+        {# Default deny : aucun provider OIDC configuré #}
+        <p class="muted">
+            Le SSO n'est pas configuré sur cette instance.<br>
+            Renseignez <code>config/oidc.php</code> (ou les variables
+            <code>OIDC_ISSUER</code> / <code>OIDC_CLIENT_ID</code> /
+            <code>OIDC_CLIENT_SECRET</code>) puis rechargez la page.
+        </p>
+        <p class="muted small">Voir la documentation : <code>docs/guide/oidc.md</code></p>
+    {% elseif providers|length == 1 %}
+        {% set key = providers|keys|first %}
+        {% set provider = providers[key] %}
+        <p>
+            Connexion via
+            <strong>{{ provider.display_name ?: key }}</strong>.
+        </p>
+        <p>
+            <a class="btn" href="{{ path('_oidc_login_start_main') }}">Se connecter</a>
+        </p>
+    {% else %}
+        {# Plusieurs providers configurés : le firewall « main » n'en porte
+           qu'un (le premier) — la sélection parmi plusieurs fournisseurs est
+           prévue en v0.2 (issue #3). Ici on pointe vers le premier. #}
+        {% set key = providers|keys|first %}
+        {% set provider = providers[key] %}
+        <p>
+            Connexion via
+            <strong>{{ provider.display_name ?: key }}</strong>.
+        </p>
+        <p>
+            <a class="btn" href="{{ path('_oidc_login_start_main') }}">Se connecter</a>
+        </p>
+    {% endif %}
+</div>
+{% endblock %}

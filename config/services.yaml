@@ -44,6 +44,10 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\McpHttpConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\SavedSearchManager:
         arguments:
             $projectDir: '%kernel.project_dir%'
@@ -63,6 +67,20 @@ services:
     App\Service\CorsConfig:
         arguments:
             $projectDir: '%kernel.project_dir%'
+
+    # Config SSO / règles d'accès (issue #3) : même pattern projectDir.
+    App\Service\OidcConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\AuthConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    # Contrôleur d'accès SSO (issue #3) : require_login + allowlists
+    App\EventListener\AuthorizationListener:
+        tags:
+            - { name: kernel.event_subscriber }
 
     App\Service\GitManager:
         arguments:
@@ -92,6 +110,12 @@ when@test:
             arguments:
                 $projectDir: '%kernel.project_dir%/var/test-config'
 
+        # Cles du transport MCP HTTP : meme projectDir factice (default deny
+        # deterministe en test ; les cles de test viennent de putenv()).
+        App\Service\McpHttpConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
         # Règles de rate limiting / CORS lues dans le même projectDir factice :
         # les tests fonctionnels voient la config fichier vide (opt-in → désactivé)
         # et écrivent var/test-config/*.php à la demande.
@@ -102,3 +126,21 @@ when@test:
         App\Service\CorsConfig:
             arguments:
                 $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Config SSO / règles d'accès : même projectDir factice (default deny
+        # déterministe en test ; les tests écrivent var/test-config/*.php).
+        App\Service\OidcConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        App\Service\AuthConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Faux IdP OIDC : décore le service http_client pour répondre aux
+        # URLs du provider de test (discovery, JWKS, token, userinfo, logout).
+        App\Tests\Fake\FakeIdpHttpClient:
+            decorates: http_client
+            public: true
+            arguments:
+                $inner: '@.inner'

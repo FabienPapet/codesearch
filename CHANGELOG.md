@@ -6,6 +6,26 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Ajouté — « OIDC SSO » (authentification humaine + tokens machines, default deny — voir D-021)
+- **SSO OpenID Connect** (issue #3) : `symfony/security-bundle` + firewall `oidc_login` (authorization code + PKCE). Aucun magasin d'utilisateurs local — **l'IdP est la source de vérité** (D-002/D-021) : session cookie éphémère côté navigateur, règles d'accès versionables (`config/oidc.php` providers + `config/auth.php` `require_login`/`allow_groups`/`allow_emails`, patterns gitignorés `.local`), secret client **exclusivement** en environnement (`OIDC_<PROVIDER>_SECRET`).
+- **Routes** : `/login` (choix du provider ou page « SSO non configuré »), `/oidc/start` (démarrage du flux), `/oidc/callback` (échange de code + vérification ID token/userinfo), `/logout` (destruction de session + RP-initiated logout optionnel).
+- **Default deny partout** : aucun provider configuré → `/login` explique, routes gardées 403, recherche publique intacte (rétro-compatibilité, opt-in comme D-017). `require_login: true` → redirection vers `/login` ; après connexion, autorisé si groupes/emails autorisés sinon 403.
+- **API d'écriture** : accepte désormais `X-API-Key` (historique) **ou** `Authorization: Bearer <token OIDC>` vérifié contre le provider (découverte + JWKS, claims iss/aud/exp/sub, scope lecture seule imposé). Default deny conservé : ni clé ni provider → 403 ; token invalide/expiré → 401.
+- **Audit stateless** : lignes de log structurées (channel `audit`) pour connexions/déconnexions + actions d'écriture, identité masquée (`key:…`/`oidc:<sub>`) — jamais de secret ni de token en clair.
+- **Visibilité** : `GET /status.json` expose `oidc.configured` + `oidc.require_login`. Spec OpenAPI 3.1 : schéma `bearerAuth` documenté sur les endpoints d'écriture.
+- 13 tests fonctionnels avec un **faux IdP** (aucun réseau, aucun vrai provider en CI) + tests unitaires (OidcConfig, AuthConfig, AuthorizationService) ; page de doc EN : OIDC SSO ; décision D-021.
+
+## [0.8.0] - 2026-12-31
+
+### AjoutÃ© â€” Â« MCP over HTTP Â» (transport stateless, opt-in / default deny â€” voir D-019)
+- **`POST /mcp`** : le serveur MCP existant (mÃªmes 7 tools, mÃªme noyau `McpServer`) est dÃ©sormais exposÃ© sur HTTP pour les clients qui ne peuvent pas lancer un processus local (agents web, serveurs d'Ã©quipe partagÃ©s, CI). Sous-ensemble **stateless** du transport Â« Streamable HTTP Â» : une requÃªte JSON-RPC 2.0 en entrÃ©e, une rÃ©ponse `application/json` en sortie ; pas de flux SSE (`GET /mcp` â†’ 405 + `Allow`), pas de session `Mcp-Session-Id` (`DELETE /mcp` â†’ 405), pas de batch (supprimÃ© par la spec 2025-06-18 â†’ erreur JSON-RPC -32600 ; le stdio garde le batch par rÃ©tro-compatibilitÃ©). Les notifications rÃ©pondent 202 sans corps ; les erreurs de protocole voyagent dans des rÃ©ponses HTTP 200 (convention JSON-RPC).
+- **Auth opt-in / default deny** (mÃªme philosophie que l'API d'Ã©criture, D-016) : pool de clÃ©s dÃ©diÃ© `McpHttpConfig` (`config/mcp-http.php` + variante `.local` gitignorÃ©e, env `MCP_HTTP_KEYS` / `MCP_HTTP_KEY`), en-tÃªte `X-API-Key`. Aucune clÃ© configurÃ©e â†’ 403 (transport dÃ©sactivÃ©) ; clÃ© absente/invalide â†’ 401 ; clÃ© jamais loguÃ©e (masquÃ©e). Les clÃ©s d'API d'Ã©criture et les clÃ©s MCP sont des espaces distincts.
+- **Protocole MCP passÃ© en `2025-06-18`** sur les deux transports : les tools portent dÃ©sormais `annotations` (`readOnlyHint` sur search/repos/read_file/search_repos/health, `destructiveHint` sur add_repo/remove_repo) ; `SERVER_VERSION` alignÃ© sur la version applicative (0.8.0).
+- **VisibilitÃ© opÃ©rationnelle** : `GET /status.json` expose `mcp_http.configured` ; la page HTML affiche Â« Transport MCP HTTP : activÃ©/dÃ©sactivÃ© Â». Spec OpenAPI 3.1 mise Ã  jour (version 0.8.0, chemin `/mcp`, tag `mcp`, schÃ©ma `apiKey` rÃ©utilisÃ©).
+- 41 tests (total 267), dÃ©terministes avec Zoekt up **et** down ; page de doc EN : MCP over HTTP ; dÃ©cision D-019.
+
 ## [0.7.0] - 2026-12-24
 
 ### Ajouté — « operations & hardening » (toujours sans état, voir D-017/D-018)

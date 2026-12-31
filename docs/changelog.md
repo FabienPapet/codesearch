@@ -10,6 +10,26 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
+### Added — "OIDC SSO" (human authentication + machine tokens, default deny — see D-021)
+- **OpenID Connect SSO** (issue #3): `symfony/security-bundle` + `oidc_login` firewall (authorization code + PKCE). No local user store — **the IdP is the source of truth** (D-002/D-021): ephemeral session cookie for browsers, versionable access rules (`config/oidc.php` providers + `config/auth.php` `require_login`/`allow_groups`/`allow_emails`, gitignored `.local` patterns), client secret **exclusively** in the environment (`OIDC_<PROVIDER>_SECRET`).
+- **Routes**: `/login` (provider chooser, or "SSO not configured" page), `/oidc/start` (flow start), `/oidc/callback` (code exchange + ID-token/userinfo verification), `/logout` (session destroy + optional RP-initiated logout).
+- **Default deny everywhere**: no provider configured → `/login` explains, guarded routes 403, public search unaffected (back-compat, opt-in like D-017). `require_login: true` → redirect to `/login`; after login, allowed when group/email allowlists match, else 403.
+- **Write API** now accepts `X-API-Key` (historic) **or** `Authorization: Bearer <OIDC access token>` verified against the provider (discovery + JWKS, iss/aud/exp/sub claims, read-only scope enforced). Default deny kept: no key AND no provider → 403; invalid/expired token → 401.
+- **Stateless audit**: structured log lines (`audit` channel) for login/logout + write actions, masked identity (`key:…`/`oidc:<sub>`) — never a secret or token in clear.
+- **Visibility**: `GET /status.json` exposes `oidc.configured` + `oidc.require_login`. OpenAPI 3.1 spec: `bearerAuth` scheme documented on write endpoints.
+- 13 functional tests with a **fake IdP** (no network, no real provider in CI) + unit tests (OidcConfig, AuthConfig, AuthorizationService); EN doc page: OIDC SSO; decision D-021.
+
+## [0.8.0] - 2026-12-31
+
+### Added â€” "MCP over HTTP" (stateless transport, opt-in / default deny â€” see D-019)
+- **`POST /mcp`**: the existing MCP server (same 7 tools, same `McpServer` core) is now exposed over HTTP for clients that cannot spawn a local process (web-based agents, shared team servers, CI bots). **Stateless** subset of the "Streamable HTTP" transport: one JSON-RPC 2.0 request in, one `application/json` response out; no SSE stream (`GET /mcp` â†’ 405 + `Allow`), no `Mcp-Session-Id` session (`DELETE /mcp` â†’ 405), no batching (removed by the 2025-06-18 spec â†’ JSON-RPC error -32600; stdio keeps batches for back-compat). Notifications answer 202 with no body; protocol errors travel inside HTTP 200 responses (JSON-RPC convention).
+- **Opt-in auth / default deny** (same philosophy as the write API, D-016): dedicated key pool `McpHttpConfig` (`config/mcp-http.php` + gitignored `.local` variant, env `MCP_HTTP_KEYS` / `MCP_HTTP_KEY`), `X-API-Key` header. No key configured â†’ 403 (transport disabled); missing/invalid key â†’ 401; the key is never logged (masked). Write-API keys and MCP keys are separate namespaces.
+- **MCP protocol upgraded to `2025-06-18`** on both transports: tools now carry `annotations` (`readOnlyHint` on search/repos/read_file/search_repos/health, `destructiveHint` on add_repo/remove_repo); `SERVER_VERSION` aligned with the app version (0.8.0).
+- **Operational visibility**: `GET /status.json` exposes `mcp_http.configured`; the HTML status page shows "MCP HTTP transport: enabled/disabled". OpenAPI 3.1 spec updated (version 0.8.0, `/mcp` path, `mcp` tag, `apiKey` security scheme reused).
+- 41 tests (267 total), deterministic with Zoekt up **and** down; EN doc page: MCP over HTTP; decision D-019.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added — "operations & hardening" (still stateless, see D-017/D-018)

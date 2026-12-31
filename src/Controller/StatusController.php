@@ -7,6 +7,9 @@ namespace App\Controller;
 use App\Service\ApiKeyPool;
 use App\Service\AppVersion;
 use App\Service\CorsConfig;
+use App\Service\AuthConfig;
+use App\Service\McpHttpConfig;
+use App\Service\OidcConfig;
 use App\Service\RateLimitConfig;
 use App\Service\RepoManager;
 use App\Service\SavedSearchManager;
@@ -33,8 +36,11 @@ final class StatusController extends AbstractController
         private readonly SavedSearchManager $savedSearches,
         private readonly WebhookConfig $webhookConfig,
         private readonly ApiKeyPool $apiKeyPool,
+        private readonly McpHttpConfig $mcpHttpConfig,
         private readonly RateLimitConfig $rateLimitConfig,
         private readonly CorsConfig $corsConfig,
+        private readonly OidcConfig $oidcConfig,
+        private readonly AuthConfig $authConfig,
         private readonly AppVersion $appVersion,
     ) {
     }
@@ -96,12 +102,20 @@ final class StatusController extends AbstractController
             'api_keys' => [
                 'configured' => $this->apiKeyPool->keys() !== [],
             ],
+            'mcp_http' => [
+                'configured' => $this->mcpHttpConfig->configured(),
+            ],
             'rate_limits' => [
                 'configured' => $rules !== [],
                 'rules' => $rules,
             ],
             'cors' => [
                 'configured' => $this->corsConfig->configured(),
+            ],
+            // SSO (issue #3) : providers configurés + routes gardées (oui/non).
+            'oidc' => [
+                'configured' => $this->oidcConfig->isConfigured(),
+                'require_login' => $this->authConfig->requireLogin(),
             ],
         ];
     }

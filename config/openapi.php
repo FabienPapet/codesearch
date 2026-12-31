@@ -19,7 +19,7 @@ return [
     'openapi' => '3.1.0',
     'info' => [
         'title' => 'CodeSearch',
-        'version' => '0.7.0',
+        'version' => '0.10.0',
         'summary' => 'Self-hosted code search engine (Zoekt backend)',
         'description' => <<<'MD'
             Public HTTP surface of CodeSearch: full-text and regex code search
@@ -28,7 +28,9 @@ return [
             an embeddable widget and an operational status page (/status).
             Reads are stateless and public; the write API
             (POST/DELETE /api/repos) is authenticated with an X-API-Key header
-            and default-deny, and the webhook receivers re-index on push.
+            **or** an OIDC Bearer token (issue #3) and default-deny, and the
+            webhook receivers re-index on push. Human authentication is delegated
+            to any OpenID Connect provider (see the OIDC SSO guide, D-021).
 
             Every HTTP response carries an `X-CodeSearch-Version` header (the
             app version, same value as `info.version`). Two opt-in hardening
@@ -53,7 +55,8 @@ return [
         ['name' => 'ops', 'description' => 'Monitoring, health and documentation'],
         ['name' => 'badges', 'description' => 'Shields-style SVG badges'],
         ['name' => 'widget', 'description' => 'Embeddable search widget (plain HTML)'],
-        ['name' => 'automation', 'description' => 'Write API (X-API-Key) and inbound webhooks (default-deny)'],
+        ['name' => 'automation', 'description' => 'Write API (X-API-Key or OIDC Bearer) and inbound webhooks (default-deny)'],
+        ['name' => 'mcp', 'description' => 'Model Context Protocol over HTTP (opt-in, default-deny)'],
     ],
     'components' => [
         'securitySchemes' => [
@@ -62,6 +65,12 @@ return [
                 'in' => 'header',
                 'name' => 'X-API-Key',
                 'description' => 'Write API key declared in config/api-keys.php (or CODESEARCH_API_KEYS env). Default-deny: when no key is configured, write endpoints answer 403.',
+            ],
+            'bearerAuth' => [
+                'type' => 'http',
+                'scheme' => 'bearer',
+                'bearerFormat' => 'JWT',
+                'description' => 'OIDC access token (issue #3), verified against the configured provider (discovery + JWKS; iss/aud/exp/sub claims; read-only scope enforced). Alternative to X-API-Key on the write endpoints. Invalid/expired token → 401.',
             ],
         ],
     ],
@@ -128,8 +137,8 @@ return [
             'post' => [
                 'tags' => ['automation'],
                 'summary' => 'Add a repository and index it',
-                'description' => 'Write API: adds the repository to the local config (config/repos.local.php, gitignored) and indexes it synchronously (clone + incremental Zoekt index). Mirrors the MCP `add_repo` tool. Requires the X-API-Key header; default-deny (403) when no API key is configured.',
-                'security' => [['apiKey' => []]],
+                'description' => 'Write API: adds the repository to the local config (config/repos.local.php, gitignored) and indexes it synchronously (clone + incremental Zoekt index). Mirrors the MCP `add_repo` tool. Requires the X-API-Key header **or** an OIDC Bearer token (issue #3); default-deny (403) when no API key and no OIDC provider is configured.',
+                'security' => [['apiKey' => []], ['bearerAuth' => []]],
                 'requestBody' => [
                     'required' => true,
                     'content' => [
@@ -170,8 +179,8 @@ return [
                         ],
                     ],
                     '400' => ['description' => 'Malformed JSON body or missing/invalid `url` parameter.'],
-                    '401' => ['description' => 'Missing or invalid X-API-Key header.'],
-                    '403' => ['description' => 'Write API disabled: no API key configured (default-deny).'],
+                    '401' => ['description' => 'Missing or invalid X-API-Key header, or invalid/expired OIDC Bearer token.'],
+                    '403' => ['description' => 'Write API disabled: no API key and no OIDC provider configured (default-deny).'],
                     '502' => ['description' => 'Repository configured but indexing failed (Zoekt down, unreachable clone, …).'],
                 ],
             ],
@@ -180,8 +189,8 @@ return [
             'delete' => [
                 'tags' => ['automation'],
                 'summary' => 'Remove a repository',
-                'description' => 'Write API: removes the repository from the local config, deletes its git clone and its Zoekt index shards. Mirrors the MCP `remove_repo` tool. Requires the X-API-Key header; default-deny (403) when no API key is configured.',
-                'security' => [['apiKey' => []]],
+                'description' => 'Write API: removes the repository from the local config, deletes its git clone and its Zoekt index shards. Mirrors the MCP `remove_repo` tool. Requires the X-API-Key header **or** an OIDC Bearer token (issue #3); default-deny (403) when no API key and no OIDC provider is configured.',
+                'security' => [['apiKey' => []], ['bearerAuth' => []]],
                 'parameters' => [
                     ['name' => 'name', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Repository slug (lowercase).'],
                 ],
@@ -202,9 +211,61 @@ return [
                             ],
                         ],
                     ],
-                    '401' => ['description' => 'Missing or invalid X-API-Key header.'],
-                    '403' => ['description' => 'Write API disabled: no API key configured (default-deny).'],
+                    '401' => ['description' => 'Missing or invalid X-API-Key header, or invalid/expired OIDC Bearer token.'],
+                    '403' => ['description' => 'Write API disabled: no API key and no OIDC provider configured (default-deny).'],
                     '404' => ['description' => 'Unknown repository (nothing removed).'],
+                ],
+            ],
+        ],
+        '/mcp' => [
+            'post' => [
+                'tags' => ['mcp'],
+                'summary' => 'MCP JSON-RPC endpoint (Streamable HTTP, stateless subset)',
+                'description' => 'Model Context Protocol over HTTP: accepts a single JSON-RPC 2.0 request (initialize, tools/list, tools/call, ping) and answers `application/json` â€” one response per request, no SSE stream, no `Mcp-Session-Id` session (stateless by design, ADR D-019). Protocol version 2025-06-18. Batch requests are rejected (JSON-RPC error -32600). Authenticates the `X-API-Key` header against the keys configured in config/mcp-http.php (or MCP_HTTP_KEYS env) â€” default-deny: 403 when no key is configured, the transport stays disabled until then. The stdio transport (`app:mcp`) is unaffected and needs no auth.',
+                'parameters' => [
+                    ['name' => 'X-API-Key', 'in' => 'header', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'MCP HTTP key (config/mcp-http.php or MCP_HTTP_KEYS env).'],
+                ],
+                'requestBody' => [
+                    'required' => true,
+                    'description' => 'A single JSON-RPC 2.0 request object (never an array â€” batches are rejected).',
+                    'content' => [
+                        'application/json' => [
+                            'schema' => [
+                                'type' => 'object',
+                                'required' => ['jsonrpc', 'method'],
+                                'properties' => [
+                                    'jsonrpc' => ['type' => 'string', 'enum' => ['2.0']],
+                                    'id' => ['oneOf' => [['type' => 'integer'], ['type' => 'string']]],
+                                    'method' => ['type' => 'string'],
+                                    'params' => ['type' => 'object'],
+                                ],
+                            ],
+                            'example' => ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'],
+                        ],
+                    ],
+                ],
+                'responses' => [
+                    '200' => [
+                        'description' => 'JSON-RPC response (result or error envelope). Protocol-level errors (parse, invalid request, method not found, batch rejected) are carried inside a 200 response, per JSON-RPC convention.',
+                        'content' => [
+                            'application/json' => [
+                                'schema' => ['type' => 'object'],
+                                'example' => ['jsonrpc' => '2.0', 'id' => 1, 'result' => ['tools' => []]],
+                            ],
+                        ],
+                    ],
+                    '202' => ['description' => 'Notification accepted (no response body).'],
+                    '401' => ['description' => 'Missing or invalid X-API-Key header.'],
+                    '403' => ['description' => 'MCP HTTP transport disabled: no key configured (default-deny).'],
+                    '405' => ['description' => 'GET/DELETE on /mcp: streams and sessions are not supported (stateless transport).'],
+                ],
+            ],
+            'get' => [
+                'tags' => ['mcp'],
+                'summary' => 'MCP stream opening â€” not supported',
+                'description' => 'The Streamable HTTP transport normally opens an SSE stream here; this server is stateless (one JSON response per request), so GET answers 405 with an `Allow` header.',
+                'responses' => [
+                    '405' => ['description' => 'Method not allowed (streams not supported).'],
                 ],
             ],
         ],
@@ -367,7 +428,7 @@ return [
                             'application/json' => [
                                 'schema' => [
                                     'type' => 'object',
-                                    'required' => ['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'rate_limits', 'cors'],
+                                    'required' => ['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'mcp_http', 'rate_limits', 'cors', 'oidc'],
                                     'properties' => [
                                         'application' => ['type' => 'object', 'properties' => ['version' => ['type' => 'string'], 'php' => ['type' => 'string']]],
                                         'zoekt' => ['type' => 'object', 'properties' => ['online' => ['type' => 'boolean'], 'address' => ['type' => 'string']]],
@@ -375,11 +436,13 @@ return [
                                         'saved_searches' => ['type' => 'integer'],
                                         'webhooks' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
                                         'api_keys' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
+                                        'mcp_http' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']], 'description' => 'MCP HTTP transport (POST /mcp) enabled: at least one key in config/mcp-http.php.'],
                                         'rate_limits' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean'], 'rules' => ['type' => 'array', 'items' => ['type' => 'string']]]],
                                         'cors' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean']]],
+                                        'oidc' => ['type' => 'object', 'properties' => ['configured' => ['type' => 'boolean'], 'require_login' => ['type' => 'boolean']], 'description' => 'OIDC SSO (issue #3): at least one provider in config/oidc.php; require_login guards all routes (config/auth.php).'],
                                     ],
                                 ],
-                                'example' => ['application' => ['version' => '0.7.0', 'php' => '8.6.0'], 'zoekt' => ['online' => true, 'address' => 'http://127.0.0.1:6070'], 'repos' => ['configured' => 4, 'indexed' => 4], 'saved_searches' => 2, 'webhooks' => ['configured' => false], 'api_keys' => ['configured' => false], 'rate_limits' => ['configured' => false, 'rules' => []], 'cors' => ['configured' => false]],
+                                'example' => ['application' => ['version' => '0.10.0', 'php' => '8.6.0'], 'zoekt' => ['online' => true, 'address' => 'http://127.0.0.1:6070'], 'repos' => ['configured' => 4, 'indexed' => 4], 'saved_searches' => 2, 'webhooks' => ['configured' => false], 'api_keys' => ['configured' => false], 'mcp_http' => ['configured' => false], 'rate_limits' => ['configured' => false, 'rules' => []], 'cors' => ['configured' => false], 'oidc' => ['configured' => false, 'require_login' => false]],
                             ],
                         ],
                     ],

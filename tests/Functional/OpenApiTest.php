@@ -53,11 +53,14 @@ final class OpenApiTest extends WebTestCase
         $this->assertArrayHasKey('post', $spec['paths']['/webhook/github']);
         $this->assertArrayHasKey('post', $spec['paths']['/webhook/gitlab']);
 
-        // Schéma de sécurité X-API-Key déclaré et référencé par l'API d'écriture.
+        // Schémas de sécurité X-API-Key + Bearer OIDC déclarés et référencés
+        // par l'API d'écriture (issue #3 : les deux mécanismes sont acceptés).
         $this->assertArrayHasKey('apiKey', $spec['components']['securitySchemes']);
         $this->assertSame('X-API-Key', $spec['components']['securitySchemes']['apiKey']['name']);
-        $this->assertSame([['apiKey' => []]], $spec['paths']['/api/repos']['post']['security']);
-        $this->assertSame([['apiKey' => []]], $spec['paths']['/api/repos/{name}']['delete']['security']);
+        $this->assertArrayHasKey('bearerAuth', $spec['components']['securitySchemes']);
+        $this->assertSame('bearer', $spec['components']['securitySchemes']['bearerAuth']['scheme']);
+        $this->assertSame([['apiKey' => []], ['bearerAuth' => []]], $spec['paths']['/api/repos']['post']['security']);
+        $this->assertSame([['apiKey' => []], ['bearerAuth' => []]], $spec['paths']['/api/repos/{name}']['delete']['security']);
     }
 
     public function testOpenApiJsonIsOneLineAndMatchesTheConfigFile(): void
