@@ -143,11 +143,9 @@ final class AuthorizationListener implements EventSubscriberInterface
         }
 
         $additional = $user->getAdditionalClaims();
-        if (is_array($additional)) {
-            foreach ($additional as $key => $value) {
-                if (is_string($key)) {
-                    $claims[$key] = $value;
-                }
+        foreach ($additional as $key => $value) {
+            if (is_string($key)) {
+                $claims[$key] = $value;
             }
         }
 

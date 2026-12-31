@@ -51,8 +51,6 @@ final class FakeIdpHttpClient implements HttpClientInterface
 
     /** @var array<string, mixed>|null */
     private static ?array $claims = null;
-    private static string $accessToken = 'fake-access-token';
-    private static bool $configured = false;
 
     public function __construct(
         private readonly HttpClientInterface $inner,
@@ -65,6 +63,7 @@ final class FakeIdpHttpClient implements HttpClientInterface
      * valeurs par défaut couvrent le scénario nominal ; configure() permet
      * d'ajuster sub/email/groups/scope avant chaque test.
      *
+     * @param list<string> $groups
      * @param array<string, mixed>|null $claims claims du token d'accès Bearer
      *        (null : le token porte sub + scope « lecture seule » par défaut)
      */
@@ -75,18 +74,15 @@ final class FakeIdpHttpClient implements HttpClientInterface
         string $email = 'alice@test.local',
         array $groups = ['guest'],
         string $nonce = '',
-        string $accessToken = 'fake-access-token',
         ?array $claims = null,
     ): void {
         self::$issuer = $issuer;
         self::$clientId = $clientId;
         self::$sub = $sub;
         self::$email = $email;
-        self::$groups = $groups;
+        self::$groups = array_values(array_filter($groups, 'is_string'));
         self::$nonce = $nonce;
-        self::$accessToken = $accessToken;
         self::$claims = $claims;
-        self::$configured = true;
     }
 
     public static function reset(): void
@@ -96,8 +92,6 @@ final class FakeIdpHttpClient implements HttpClientInterface
         // ResetInterface entre chaque requête en test — réinitialiser le
         // nonce ici tuerait le flux entre /oidc/start et /oidc/callback.
         // Les tests appellent reset() manuellement dans setUp/tearDown.
-        self::$configured = false;
-        self::$accessToken = 'fake-access-token';
     }
 
     public function setNonce(string $nonce): void
@@ -105,6 +99,9 @@ final class FakeIdpHttpClient implements HttpClientInterface
         self::$nonce = $nonce;
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     public function request(string $method, string $url, array $options = []): ResponseInterface
     {
         $body = is_array($options['body'] ?? null) ? $options['body'] : [];
@@ -174,6 +171,9 @@ final class FakeIdpHttpClient implements HttpClientInterface
         return $this->mockClient->stream($responses, $timeout);
     }
 
+    /**
+     * @param array<string, mixed> $options
+     */
     public function withOptions(array $options): static
     {
         $clone = new self($this->inner->withOptions($options));

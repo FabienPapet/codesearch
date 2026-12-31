@@ -152,6 +152,9 @@ final class OidcTokenVerifier
             return null;
         }
 
+        $header = self::stringKeys($header);
+        $payload = self::stringKeys($payload);
+
         $alg = $header['alg'] ?? null;
         $verifiable = is_string($alg) && isset(\Symfony\Component\Security\Http\OAuth2\JwsAlgorithms::ASYMMETRIC[$alg])
             && $this->hasUsableJwksUri($issuer);
@@ -205,7 +208,7 @@ final class OidcTokenVerifier
             }
 
             $algorithmManager = new \Jose\Component\Core\AlgorithmManager([
-                new (\Symfony\Component\Security\Http\OAuth2\JwsAlgorithms::ASYMMETRIC[$header['alg']])(),
+                new (\Symfony\Component\Security\Http\OAuth2\JwsAlgorithms::ASYMMETRIC[(string) $header['alg']])(),
             ]);
             $jwkSet = \Jose\Component\Core\JWKSet::createFromKeyData(['keys' => [$key]]);
             $jws = (new \Jose\Component\Signature\Serializer\JWSSerializerManager([
@@ -300,6 +303,24 @@ final class OidcTokenVerifier
             cacheTtl: 3600,
             cacheKey: 'oidc_token_verifier_discovery_' . md5($issuer),
         );
+    }
+
+    /**
+     * Re-mappe les cles d'un tableau JSON decode en strings (les cles d'un
+     * payload JWT peuvent etre numeriques — PHP les convertit en int).
+     *
+     * @param array<array-key, mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    private static function stringKeys(array $data): array
+    {
+        $result = [];
+        foreach ($data as $key => $value) {
+            $result[(string) $key] = $value;
+        }
+
+        return $result;
     }
 
     private static function b64urlDecode(string $value): string

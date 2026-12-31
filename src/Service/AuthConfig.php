@@ -127,7 +127,8 @@ final class AuthConfig
             }
 
             foreach ($config as $key => $value) {
-                if (!is_string($key)) {
+                $key = (string) $key;
+                if ($key === '') {
                     continue;
                 }
                 if (in_array($key, $lists, true)) {
@@ -137,7 +138,7 @@ final class AuthConfig
                     );
                     continue;
                 }
-                if (!isset($merged[$key]) || $merged[$key] === null || $merged[$key] === '' || $merged[$key] === false) {
+                if (!isset($merged[$key]) || $merged[$key] === '' || $merged[$key] === false) {
                     $merged[$key] = $value;
                 }
                 // else: keep the first source's value (versionnée fait foi)

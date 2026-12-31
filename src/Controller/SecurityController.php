@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Service\AuditLogger;
-use App\Service\AuthConfig;
 use App\Service\OidcConfig;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -31,7 +30,6 @@ final class SecurityController extends AbstractController
 {
     public function __construct(
         private readonly OidcConfig $oidcConfig,
-        private readonly AuthConfig $authConfig,
         private readonly AuditLogger $audit,
     ) {
     }

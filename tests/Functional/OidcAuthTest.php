@@ -40,8 +40,9 @@ final class OidcAuthTest extends WebTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        foreach (['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'ZOEKT_INDEX_BIN'] as $key) {
+        foreach (['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'ZOEKT_INDEX_BIN', 'CODESEARCH_API_KEYS', 'CODESEARCH_API_KEY'] as $key) {
             $this->envBackup[$key] = getenv($key);
+            putenv($key);
         }
         putenv('OIDC_ISSUER=' . self::ISSUER);
         putenv('OIDC_CLIENT_ID=' . self::CLIENT_ID);
@@ -107,12 +108,13 @@ final class OidcAuthTest extends WebTestCase
 
         $query = [];
         parse_str((string) parse_url($location, \PHP_URL_QUERY), $query);
-        $this->assertSame('code', $query['response_type']);
-        $this->assertSame(self::CLIENT_ID, $query['client_id']);
+        /** @var array<string, string> $query */
+        $this->assertSame('code', $query['response_type'] ?? null);
+        $this->assertSame(self::CLIENT_ID, $query['client_id'] ?? null);
         $this->assertArrayHasKey('state', $query);
         $this->assertArrayHasKey('nonce', $query);
-        $this->assertSame('S256', $query['code_challenge_method']);
-        $this->assertStringContainsString('openid', (string) $query['scope']);
+        $this->assertSame('S256', $query['code_challenge_method'] ?? null);
+        $this->assertStringContainsString('openid', (string) ($query['scope'] ?? ''));
 
         // l'état de la tentative est en session (préfixe oidc_login)
         $session = $client->getRequest()->getSession();
@@ -129,11 +131,13 @@ final class OidcAuthTest extends WebTestCase
         $client->request('GET', '/oidc/start');
         $location = (string) $client->getResponse()->headers->get('Location');
         parse_str((string) parse_url($location, \PHP_URL_QUERY), $query);
-        $state = (string) $query['state'];
-        $nonce = (string) $query['nonce'];
+        /** @var array<string, string> $query */
+        $state = (string) ($query['state'] ?? '');
+        $nonce = (string) ($query['nonce'] ?? '');
 
         // 2. le faux IdP signe un ID token portant CE nonce (mutable)
         $fakeIdp = $client->getContainer()->get(FakeIdpHttpClient::class);
+        \assert($fakeIdp instanceof FakeIdpHttpClient);
         $fakeIdp->setNonce($nonce);
 
         // 3. callback avec un code + un ID token signé par le faux IdP
@@ -142,11 +146,15 @@ final class OidcAuthTest extends WebTestCase
         $this->assertSame(302, $client->getResponse()->getStatusCode(), 'callback doit rediriger après succès');
 
         // 4. la session porte l'utilisateur OIDC (sub vérifié)
-        $token = $client->getContainer()->get('security.token_storage')->getToken();
-        $user = $token?->getUser();
-        $this->assertInstanceOf(\Symfony\Component\Security\Core\User\OidcUser::class, $user);
-        $this->assertSame(self::SUB, $user?->getUserIdentifier());
-        $this->assertSame('alice@test.local', $user?->getEmail());
+        /** @var \Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface $tokenStorage */
+        $tokenStorage = $client->getContainer()->get('security.token_storage');
+        $token = $tokenStorage->getToken();
+        $this->assertNotNull($token);
+        $this->assertInstanceOf(\Symfony\Component\Security\Core\User\OidcUser::class, $token->getUser());
+        /** @var \Symfony\Component\Security\Core\User\OidcUser $user */
+        $user = $token->getUser();
+        $this->assertSame(self::SUB, $user->getUserIdentifier());
+        $this->assertSame('alice@test.local', $user->getEmail());
     }
 
     public function testCallbackWithBadStateFails(): void
@@ -159,7 +167,9 @@ final class OidcAuthTest extends WebTestCase
 
         // le failure handler redirige vers /login (302) mais aucune session
         // n'est établie : l'utilisateur reste anonyme.
-        $this->assertNull($client->getContainer()->get('security.token_storage')->getToken());
+        /** @var \Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface $tokenStorage */
+        $tokenStorage = $client->getContainer()->get('security.token_storage');
+        $this->assertNull($tokenStorage->getToken());
     }
 
     public function testGroupAllowlistDeniesNonMember(): void
@@ -321,17 +331,22 @@ final class OidcAuthTest extends WebTestCase
         $client->request('GET', '/oidc/start');
         $location = (string) $client->getResponse()->headers->get('Location');
         parse_str((string) parse_url($location, \PHP_URL_QUERY), $query);
-        $state = (string) $query['state'];
-        $nonce = (string) $query['nonce'];
+        /** @var array<string, string> $query */
+        $state = (string) ($query['state'] ?? '');
+        $nonce = (string) ($query['nonce'] ?? '');
 
         $fakeIdp = $client->getContainer()->get(FakeIdpHttpClient::class);
+        \assert($fakeIdp instanceof FakeIdpHttpClient);
         $fakeIdp->setNonce($nonce);
 
         $client->request('GET', '/oidc/callback', ['state' => $state, 'code' => 'auth-code-123']);
 
         $this->assertSame(302, $client->getResponse()->getStatusCode());
-        $token = $client->getContainer()->get('security.token_storage')->getToken();
-        $this->assertInstanceOf(\Symfony\Component\Security\Core\User\OidcUser::class, $token?->getUser());
+        /** @var \Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface $tokenStorage */
+        $tokenStorage = $client->getContainer()->get('security.token_storage');
+        $token = $tokenStorage->getToken();
+        $this->assertNotNull($token);
+        $this->assertInstanceOf(\Symfony\Component\Security\Core\User\OidcUser::class, $token->getUser());
 
         return $client;
     }

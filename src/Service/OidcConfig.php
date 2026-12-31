@@ -54,14 +54,14 @@ final class OidcConfig
         foreach ($this->configFiles() as $file) {
             $config = $this->readConfig($file);
             foreach ($config as $key => $entry) {
-                if (!is_string($key) || trim($key) === '') {
+                if (trim((string) $key) === '') {
                     continue;
                 }
-                $key = strtolower(trim($key));
+                $key = strtolower(trim((string) $key));
                 if (isset($providers[$key])) {
                     continue; // la source versionnée fait foi
                 }
-                $normalized = $this->normalizeEntry($entry);
+                $normalized = $this->normalizeEntry(is_array($entry) ? $entry : []);
                 if ($normalized !== null) {
                     $providers[$key] = $normalized;
                 }
