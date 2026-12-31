@@ -9,7 +9,7 @@ integration) only ever sees lowercase keys.
 
 | Route | Description |
 |---|---|
-| `GET /api/search?q=…&num=50&ctx=0` | Search (normalized JSON, lowercase keys) |
+| `GET /api/search?q=…&num=50&ctx=0&format=json\|csv` | Search; optional download in normalized CSV or JSON format |
 | `GET /api/repos` | Indexed repositories (Zoekt stats) |
 | `GET /api/browse?provider=github\|gitlab&q=…` | GitHub/GitLab exploration (requires a token for private repos) |
 | `POST /api/repos` | Add a repository + index it (requires `X-API-Key`, see [API Keys](/guide/api-keys)) |
@@ -49,9 +49,25 @@ Parameters:
 | `q` | — | **Required.** Zoekt query (see [Query Syntax](/guide/query-syntax)) |
 | `num` | `50` | Max results (clamped to 1–200) |
 | `ctx` | `0` | Lines of context around each match (clamped to 0–10) |
+| `format` | raw JSON | `json` or `csv` exports the normalized matches as a download |
 
-Errors return HTTP 400 (missing `q`) or 502 with `{"ok": false, "error": "…"}`
-when Zoekt is unreachable or returns an invalid response.
+Errors return HTTP 400 (missing `q` or unsupported `format`) or 502 with
+`{"ok": false, "error": "…"}` when Zoekt is unreachable or returns an invalid
+response.
+
+### Download results
+
+Choose `format=csv` or `format=json` on `/api/search`. Both responses include a
+`Content-Disposition: attachment` header and contain one row per match with
+`repo`, `file`, `line` and `text` fields. CSV uses the header
+`repo,file,line,content` and RFC 4180 quoting. JSON returns an envelope with
+`ok`, `query`, `match_count` and `results`. Without `format`, the raw Zoekt
+response is unchanged.
+
+```bash
+curl -OJ 'http://127.0.0.1:8080/api/search?q=TokenPool&format=csv'
+curl 'http://127.0.0.1:8080/api/search?q=TokenPool&format=json'
+```
 
 ## Repositories
 

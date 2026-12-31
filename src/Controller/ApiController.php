@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Service\SearchExport;
+use App\Service\SearchFormatter;
 use App\Service\TokenPool;
 use App\Service\ZoektClient;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -20,17 +23,28 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class ApiController extends AbstractController
 {
     #[Route('/api/search', name: 'api_search', methods: ['GET'])]
-    public function search(Request $request, ZoektClient $zoekt): JsonResponse
+    public function search(Request $request, ZoektClient $zoekt, SearchExport $export): Response
     {
         $q = (string) $request->query->get('q', '');
+        $format = strtolower(trim((string) $request->query->get('format', '')));
         $num = min(200, max(1, (int) $request->query->get('num', 50)));
         $ctx = min(10, max(0, (int) $request->query->get('ctx', 0)));
 
         if ($q === '') {
             return new JsonResponse(['ok' => false, 'error' => 'Paramètre q requis.', 'data' => null], 400);
         }
+        if ($format !== '' && !in_array($format, ['json', 'csv'], true)) {
+            return new JsonResponse(['ok' => false, 'error' => 'Format inconnu : utilisez json ou csv.', 'data' => null], 400);
+        }
 
         $result = $zoekt->search($q, $num, $ctx);
+        if ($format !== '' && $result['ok']) {
+            $rows = SearchFormatter::extractResults($result['data']);
+
+            return $format === 'json'
+                ? $export->json($rows, $q)
+                : $export->csv($rows);
+        }
 
         return new JsonResponse([
             'ok' => $result['ok'],

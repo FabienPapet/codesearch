@@ -70,32 +70,58 @@ return [
             'get' => [
                 'tags' => ['search'],
                 'summary' => 'Search the Zoekt index',
-                'description' => 'Full-text and regex search. The `q` parameter is a Zoekt query passed through mostly as-is (see the Query Syntax guide): `regex:`, `repo:`, `file:`, `lang:`, `sym:`, `case:`, negation and booleans.',
+                'description' => 'Full-text and regex search. Without `format`, returns the raw normalized Zoekt response. `format=csv` or `format=json` downloads normalized matches instead.',
                 'parameters' => [
                     ['name' => 'q', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'Zoekt query (e.g. `regex:func \\w+\\(`, `repo:zoekt TODO`, `-deprecated`).'],
                     ['name' => 'num', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'default' => 50], 'description' => 'Maximum number of file matches.'],
                     ['name' => 'ctx', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 10, 'default' => 0], 'description' => 'Context lines around each match.'],
+                    ['name' => 'format', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['json', 'csv']], 'description' => 'Export normalized matches as a download; omitted preserves the raw Zoekt JSON response.'],
                 ],
                 'responses' => [
                     '200' => [
-                        'description' => 'Search performed (Zoekt reachable).',
+                        'description' => 'Raw normalized JSON, or a downloadable CSV/normalized JSON export.',
+                        'headers' => [
+                            'Content-Disposition' => ['description' => 'Present only for format=csv or format=json.', 'schema' => ['type' => 'string']],
+                            'X-CodeSearch-Match-Count' => ['description' => 'Number of exported matches.', 'schema' => ['type' => 'integer']],
+                        ],
                         'content' => [
+                            'text/csv' => ['schema' => ['type' => 'string', 'description' => 'RFC 4180 CSV with repo,file,line,content columns.']],
                             'application/json' => [
-                                'schema' => [
-                                    'type' => 'object',
-                                    'required' => ['ok'],
-                                    'properties' => [
-                                        'ok' => ['type' => 'boolean'],
-                                        'error' => ['type' => ['string', 'null']],
-                                        'q' => ['type' => 'string'],
-                                        'data' => ['type' => ['object', 'null'], 'description' => 'Normalized Zoekt response (lowercase keys): `result.filematches[].{repo, filename, matches[].{linenum, fragments[]}}`.'],
+                                'oneOf' => [
+                                    [
+                                        'type' => 'object',
+                                        'required' => ['ok', 'q', 'data'],
+                                        'properties' => [
+                                            'ok' => ['type' => 'boolean'],
+                                            'error' => ['type' => ['string', 'null']],
+                                            'q' => ['type' => 'string'],
+                                            'data' => ['type' => ['object', 'null'], 'description' => 'Raw normalized Zoekt response.'],
+                                        ],
+                                    ],
+                                    [
+                                        'type' => 'object',
+                                        'required' => ['ok', 'query', 'match_count', 'results'],
+                                        'properties' => [
+                                            'ok' => ['type' => 'boolean'],
+                                            'query' => ['type' => 'string'],
+                                            'match_count' => ['type' => 'integer'],
+                                            'results' => ['type' => 'array', 'items' => [
+                                                'type' => 'object',
+                                                'required' => ['repo', 'file', 'line', 'text'],
+                                                'properties' => [
+                                                    'repo' => ['type' => 'string'],
+                                                    'file' => ['type' => 'string'],
+                                                    'line' => ['type' => 'integer'],
+                                                    'text' => ['type' => 'string'],
+                                                ],
+                                            ]],
+                                        ],
                                     ],
                                 ],
-                                'example' => ['ok' => true, 'error' => null, 'q' => 'TokenPool', 'data' => ['result' => ['filematches' => []]]],
                             ],
                         ],
                     ],
-                    '400' => ['description' => 'Missing `q` parameter.'],
+                    '400' => ['description' => 'Missing `q` or unsupported `format`.'],
                     '429' => ['description' => 'Rate limit exceeded (opt-in: `config/rate-limits.php`). Carries a `Retry-After` header and an `{"ok": false, "error": "…", "retry_after": N}` body.'],
                     '502' => ['description' => 'Zoekt unreachable or returned an error.'],
                 ],

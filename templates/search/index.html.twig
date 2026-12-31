@@ -80,6 +80,12 @@
                 <strong>{{ stats.matchcount ?? 0 }}</strong> occurrence(s) ·
                 <strong>{{ ((res.duration ?? 0) / 1000000)|round(1) }}</strong> ms
                 <span class="muted small">— requête : <code>{{ q }}</code></span>
+                <span class="export-links">
+                    Exporter :
+                    <a href="{{ path('api_search', {q: q, num: num, ctx: ctx, format: 'csv'}) }}">CSV</a>
+                    ·
+                    <a href="{{ path('api_search', {q: q, num: num, ctx: ctx, format: 'json'}) }}">JSON</a>
+                </span>
             </div>
 
             {% if filematches is empty %}
