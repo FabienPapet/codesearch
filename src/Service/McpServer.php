@@ -20,14 +20,14 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final class McpServer
 {
-    public const PROTOCOL_VERSION = '2024-11-05';
+    public const PROTOCOL_VERSION = '2025-06-18';
     public const SERVER_NAME = 'codesearch';
-    public const SERVER_VERSION = '0.3.0';
+    public const SERVER_VERSION = '0.8.0';
 
     /**
      * Registry des tools MCP : nom => [description, inputSchema, handler].
      *
-     * @var array<string, array{description: string, inputSchema: array<string, mixed>, handler: callable(array<string, mixed>): array<string, mixed>}>
+     * @var array<string, array{description: string, inputSchema: array<string, mixed>, handler: callable(array<string, mixed>): array<string, mixed>, annotations: array<string, bool>}>
      */
     private array $tools;
 
@@ -38,6 +38,7 @@ final class McpServer
         private readonly HttpClientInterface $http,
         private readonly TokenPool $tokens,
         private readonly RepoWriter $repoWriter,
+        private readonly bool $allowBatch = true,
     ) {
         $this->registerTools();
     }
@@ -48,8 +49,9 @@ final class McpServer
      * @return string|null Reponse JSON (une ligne par reponse), ou null pour
      *                     une notification (aucune reponse attendue).
      */
-    public function handle(string $line): ?string
+    public function handle(string $line, ?bool $allowBatch = null): ?string
     {
+        $allowBatch ??= $this->allowBatch;
         $line = trim($line);
         if ($line === '') {
             return null;
@@ -61,7 +63,12 @@ final class McpServer
         }
 
         // Batch JSON-RPC (tableau de requetes) : une reponse par entree, jointes.
+        // Le transport HTTP refuse le batch (spec 2025-06-18) via allowBatch=false.
         if ($this->isList($decoded)) {
+            if (!$allowBatch) {
+                return $this->encode($this->errorResponse(null, self::ERR_INVALID, 'Batch requests are not supported on this transport'));
+            }
+
             $responses = [];
             foreach ($decoded as $item) {
                 $response = $this->handleMessage(is_array($item) ? $item : []);
@@ -89,6 +96,7 @@ final class McpServer
                 'name' => $name,
                 'description' => $tool['description'],
                 'inputSchema' => $tool['inputSchema'],
+                'annotations' => $tool['annotations'],
             ];
         }
 
@@ -97,10 +105,10 @@ final class McpServer
 
     // ---------------------------------------------------------------- dispatch JSON-RPC
 
-    private const ERR_PARSE = -32700;
-    private const ERR_INVALID = -32600;
-    private const ERR_METHOD = -32601;
-    private const ERR_PARAMS = -32602;
+    public const ERR_PARSE = -32700;
+    public const ERR_INVALID = -32600;
+    public const ERR_METHOD = -32601;
+    public const ERR_PARAMS = -32602;
 
     /**
      * @param array<array-key, mixed> $message
@@ -239,6 +247,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolSearch($args),
+                'annotations' => ['readOnlyHint' => true],
             ],
             'repos' => [
                 'description' => 'Liste des depots indexes (nom, url, provider, etat d indexation, fichiers/taille du clone).',
@@ -248,6 +257,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolRepos(),
+                'annotations' => ['readOnlyHint' => true],
             ],
             'read_file' => [
                 'description' => 'Contenu brut d un fichier indexe (via zoekt-webserver /print).',
@@ -261,6 +271,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolReadFile($args),
+                'annotations' => ['readOnlyHint' => true],
             ],
             'search_repos' => [
                 'description' => 'Recherche de depots publics GitHub/GitLab (API browse).',
@@ -274,6 +285,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolSearchRepos($args),
+                'annotations' => ['readOnlyHint' => true],
             ],
             'add_repo' => [
                 'description' => 'Ajoute un depot git a la configuration puis relance son indexation.',
@@ -286,6 +298,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolAddRepo($args),
+                'annotations' => ['destructiveHint' => true],
             ],
             'remove_repo' => [
                 'description' => 'Retire un depot de la configuration (fichier local) et son clone.',
@@ -298,6 +311,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolRemoveRepo($args),
+                'annotations' => ['destructiveHint' => true],
             ],
             'health' => [
                 'description' => 'Etat du moteur (zoekt health/ready) + nombre de depots configures/indexes.',
@@ -307,6 +321,7 @@ final class McpServer
                     'additionalProperties' => false,
                 ],
                 'handler' => fn (array $args): array => $this->toolHealth(),
+                'annotations' => ['readOnlyHint' => true],
             ],
         ];
     }

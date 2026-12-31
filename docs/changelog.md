@@ -10,6 +10,15 @@ at the repository root — the content below is kept in sync with it.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+### Added â€” "MCP over HTTP" (stateless transport, opt-in / default deny â€” see D-019)
+- **`POST /mcp`**: the existing MCP server (same 7 tools, same `McpServer` core) is now exposed over HTTP for clients that cannot spawn a local process (web-based agents, shared team servers, CI bots). **Stateless** subset of the "Streamable HTTP" transport: one JSON-RPC 2.0 request in, one `application/json` response out; no SSE stream (`GET /mcp` â†’ 405 + `Allow`), no `Mcp-Session-Id` session (`DELETE /mcp` â†’ 405), no batching (removed by the 2025-06-18 spec â†’ JSON-RPC error -32600; stdio keeps batches for back-compat). Notifications answer 202 with no body; protocol errors travel inside HTTP 200 responses (JSON-RPC convention).
+- **Opt-in auth / default deny** (same philosophy as the write API, D-016): dedicated key pool `McpHttpConfig` (`config/mcp-http.php` + gitignored `.local` variant, env `MCP_HTTP_KEYS` / `MCP_HTTP_KEY`), `X-API-Key` header. No key configured â†’ 403 (transport disabled); missing/invalid key â†’ 401; the key is never logged (masked). Write-API keys and MCP keys are separate namespaces.
+- **MCP protocol upgraded to `2025-06-18`** on both transports: tools now carry `annotations` (`readOnlyHint` on search/repos/read_file/search_repos/health, `destructiveHint` on add_repo/remove_repo); `SERVER_VERSION` aligned with the app version (0.8.0).
+- **Operational visibility**: `GET /status.json` exposes `mcp_http.configured`; the HTML status page shows "MCP HTTP transport: enabled/disabled". OpenAPI 3.1 spec updated (version 0.8.0, `/mcp` path, `mcp` tag, `apiKey` security scheme reused).
+- 41 tests (267 total), deterministic with Zoekt up **and** down; EN doc page: MCP over HTTP; decision D-019.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added — "operations & hardening" (still stateless, see D-017/D-018)

@@ -23,7 +23,7 @@ final class McpCommandTest extends TestCase
     {
         $lines = $this->runCommand([
             $this->encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => [
-                'protocolVersion' => '2024-11-05',
+                'protocolVersion' => '2025-06-18',
                 'capabilities' => new \stdClass(),
                 'clientInfo' => ['name' => 'codesearch-test', 'version' => '0'],
             ]]),
@@ -42,15 +42,24 @@ final class McpCommandTest extends TestCase
         $init = $lines[0];
         $this->assertSame('2.0', $init['jsonrpc']);
         $this->assertSame(1, $init['id']);
-        $this->assertSame('2024-11-05', $init['result']['protocolVersion']);
+        $this->assertSame('2025-06-18', $init['result']['protocolVersion']);
         $this->assertArrayHasKey('tools', $init['result']['capabilities']);
         $this->assertSame('codesearch', $init['result']['serverInfo']['name']);
 
-        // 2. tools/list : les 7 tools.
+        // 2. tools/list : les 7 tools, avec annotations (spec 2025-06-18).
         $names = array_column($lines[1]['result']['tools'], 'name');
         $this->assertSame([
             'search', 'repos', 'read_file', 'search_repos', 'add_repo', 'remove_repo', 'health',
         ], $names);
+        $annotations = [];
+        /** @var list<array{name: string, annotations?: array<string, bool>}> $tools */
+        $tools = $lines[1]['result']['tools'];
+        foreach ($tools as $tool) {
+            $annotations[$tool['name']] = $tool['annotations'] ?? null;
+        }
+        $this->assertSame(['readOnlyHint' => true], $annotations['search']);
+        $this->assertSame(['destructiveHint' => true], $annotations['add_repo']);
+        $this->assertSame(['destructiveHint' => true], $annotations['remove_repo']);
 
         // 3. tools/call search : quel que soit l'etat de Zoekt (present en local,
         //    absent en CI), la reponse est un contenu textuel non vide ; Zoekt en

@@ -77,6 +77,10 @@
                     <th>Clés d'API</th>
                     <td>{{ api_keys.configured ? '<span class="ok-text">configurées</span>' : '<span class="muted">aucune (écriture désactivée)</span>'|raw }}</td>
                 </tr>
+                <tr>
+                    <th>Transport MCP HTTP</th>
+                    <td>{{ mcp_http.configured ? '<span class="ok-text">activé (POST /mcp)</span>' : '<span class="muted">désactivé (opt-in : config/mcp-http.php)</span>'|raw }}</td>
+                </tr>
                 </tbody>
             </table>
         </section>
