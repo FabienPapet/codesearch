@@ -58,13 +58,16 @@ For a Docker-based install, point the client at the container:
 
 ## Protocol notes
 
-- Protocol version: `2024-11-05`; server info: `codesearch` / current app version.
+- Protocol version: `2025-06-18`; server info: `codesearch` / current app version.
 - Supported methods: `initialize`, `notifications/initialized` (no-op), `tools/list`, `tools/call`, `ping`. Unknown methods return JSON-RPC error `-32601`.
 - Notifications (no `id`) get **no response**, per spec.
+- Tools carry `annotations` (`readOnlyHint` / `destructiveHint`) since v0.8.0.
 - Statelessness is preserved: the server keeps no session state between messages; each `tools/call` boots fresh service state from the config files (see [Configuration](/guide/configuration)).
+- A remote, HTTP variant of this server exists: [MCP over HTTP](/guide/mcp-http) (opt-in, `X-API-Key`, default deny).
 
 ## See also
 
+- [MCP over HTTP](/guide/mcp-http) — the same server on `POST /mcp` for clients that cannot spawn a process
 - [API](/guide/api) — the equivalent HTTP endpoints (`/api/search`, `/api/repos`, …)
 - [Query Syntax](/guide/query-syntax) — Zoekt query operators accepted by the `search` tool
 - [Decision D-013](/decisions) — why an in-process stdio server instead of a separate HTTP transport

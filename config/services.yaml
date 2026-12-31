@@ -44,6 +44,10 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    App\Service\McpHttpConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
     App\Service\SavedSearchManager:
         arguments:
             $projectDir: '%kernel.project_dir%'
@@ -89,6 +93,12 @@ when@test:
                 $projectDir: '%kernel.project_dir%/var/test-config'
 
         App\Service\ApiKeyPool:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Cles du transport MCP HTTP : meme projectDir factice (default deny
+        # deterministe en test ; les cles de test viennent de putenv()).
+        App\Service\McpHttpConfig:
             arguments:
                 $projectDir: '%kernel.project_dir%/var/test-config'
 

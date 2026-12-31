@@ -6,6 +6,15 @@ cette projet adhère au [Semantic Versioning](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
+### AjoutÃ© â€” Â« MCP over HTTP Â» (transport stateless, opt-in / default deny â€” voir D-019)
+- **`POST /mcp`** : le serveur MCP existant (mÃªmes 7 tools, mÃªme noyau `McpServer`) est dÃ©sormais exposÃ© sur HTTP pour les clients qui ne peuvent pas lancer un processus local (agents web, serveurs d'Ã©quipe partagÃ©s, CI). Sous-ensemble **stateless** du transport Â« Streamable HTTP Â» : une requÃªte JSON-RPC 2.0 en entrÃ©e, une rÃ©ponse `application/json` en sortie ; pas de flux SSE (`GET /mcp` â†’ 405 + `Allow`), pas de session `Mcp-Session-Id` (`DELETE /mcp` â†’ 405), pas de batch (supprimÃ© par la spec 2025-06-18 â†’ erreur JSON-RPC -32600 ; le stdio garde le batch par rÃ©tro-compatibilitÃ©). Les notifications rÃ©pondent 202 sans corps ; les erreurs de protocole voyagent dans des rÃ©ponses HTTP 200 (convention JSON-RPC).
+- **Auth opt-in / default deny** (mÃªme philosophie que l'API d'Ã©criture, D-016) : pool de clÃ©s dÃ©diÃ© `McpHttpConfig` (`config/mcp-http.php` + variante `.local` gitignorÃ©e, env `MCP_HTTP_KEYS` / `MCP_HTTP_KEY`), en-tÃªte `X-API-Key`. Aucune clÃ© configurÃ©e â†’ 403 (transport dÃ©sactivÃ©) ; clÃ© absente/invalide â†’ 401 ; clÃ© jamais loguÃ©e (masquÃ©e). Les clÃ©s d'API d'Ã©criture et les clÃ©s MCP sont des espaces distincts.
+- **Protocole MCP passÃ© en `2025-06-18`** sur les deux transports : les tools portent dÃ©sormais `annotations` (`readOnlyHint` sur search/repos/read_file/search_repos/health, `destructiveHint` sur add_repo/remove_repo) ; `SERVER_VERSION` alignÃ© sur la version applicative (0.8.0).
+- **VisibilitÃ© opÃ©rationnelle** : `GET /status.json` expose `mcp_http.configured` ; la page HTML affiche Â« Transport MCP HTTP : activÃ©/dÃ©sactivÃ© Â». Spec OpenAPI 3.1 mise Ã  jour (version 0.8.0, chemin `/mcp`, tag `mcp`, schÃ©ma `apiKey` rÃ©utilisÃ©).
+- 41 tests (total 267), dÃ©terministes avec Zoekt up **et** down ; page de doc EN : MCP over HTTP ; dÃ©cision D-019.
+
 ## [0.7.0] - 2026-12-24
 
 ### Ajouté — « operations & hardening » (toujours sans état, voir D-017/D-018)

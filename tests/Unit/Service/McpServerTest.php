@@ -387,6 +387,45 @@ final class McpServerTest extends TestCase
         $this->assertSame(-32601, $decoded[1]['error']['code']);
     }
 
+    public function testBatchIsRejectedOnHttpTransport(): void
+    {
+        // Spec MCP 2025-06-18 : plus de batch. Le transport HTTP (allowBatch
+        //=false) repond une erreur -32600 ; le stdio garde le batch (back-compat).
+        $server = $this->server(static fn (): MockResponse => new MockResponse('{}'));
+
+        $response = $server->handle(
+            $this->json([
+                ['jsonrpc' => '2.0', 'id' => 30, 'method' => 'ping'],
+            ]),
+            allowBatch: false,
+        );
+        $this->assertNotNull($response);
+
+        $decoded = json_decode($response, true);
+        $this->assertIsArray($decoded);
+        $this->assertSame(-32600, $decoded['error']['code']);
+        $this->assertNull($decoded['id']);
+    }
+
+    public function testToolsListCarriesAnnotations(): void
+    {
+        // Spec 2025-06-18 : chaque tool declare readOnlyHint / destructiveHint.
+        $server = $this->server(static fn (): MockResponse => new MockResponse('{}'));
+
+        $res = $this->request($server, $this->json(['jsonrpc' => '2.0', 'id' => 31, 'method' => 'tools/list']));
+
+        $byName = [];
+        foreach ($res['result']['tools'] as $tool) {
+            $byName[$tool['name']] = $tool['annotations'];
+        }
+
+        foreach (['search', 'repos', 'read_file', 'search_repos', 'health'] as $name) {
+            $this->assertSame(['readOnlyHint' => true], $byName[$name], "annotations du tool $name");
+        }
+        $this->assertSame(['destructiveHint' => true], $byName['add_repo']);
+        $this->assertSame(['destructiveHint' => true], $byName['remove_repo']);
+    }
+
     public function testPingReturnsEmptyResult(): void
     {
         $server = $this->server(static fn (): MockResponse => new MockResponse('{}'));

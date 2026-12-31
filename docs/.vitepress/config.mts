@@ -29,6 +29,7 @@ export default defineConfig({
             { text: 'API Keys', link: '/guide/api-keys' },
             { text: 'Webhooks', link: '/guide/webhooks' },
             { text: 'MCP', link: '/guide/mcp' },
+            { text: 'MCP over HTTP', link: '/guide/mcp-http' },
             { text: 'Saved Searches', link: '/guide/saved-searches' },
             { text: 'Widget', link: '/guide/widget' },
             { text: 'Metrics', link: '/guide/metrics' },
