@@ -68,6 +68,20 @@ services:
         arguments:
             $projectDir: '%kernel.project_dir%'
 
+    # Config SSO / règles d'accès (issue #3) : même pattern projectDir.
+    App\Service\OidcConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    App\Service\AuthConfig:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+
+    # Contrôleur d'accès SSO (issue #3) : require_login + allowlists
+    App\EventListener\AuthorizationListener:
+        tags:
+            - { name: kernel.event_subscriber }
+
     App\Service\GitManager:
         arguments:
             $reposDir: '%app.data_dir%/repos'
@@ -112,3 +126,21 @@ when@test:
         App\Service\CorsConfig:
             arguments:
                 $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Config SSO / règles d'accès : même projectDir factice (default deny
+        # déterministe en test ; les tests écrivent var/test-config/*.php).
+        App\Service\OidcConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        App\Service\AuthConfig:
+            arguments:
+                $projectDir: '%kernel.project_dir%/var/test-config'
+
+        # Faux IdP OIDC : décore le service http_client pour répondre aux
+        # URLs du provider de test (discovery, JWKS, token, userinfo, logout).
+        App\Tests\Fake\FakeIdpHttpClient:
+            decorates: http_client
+            public: true
+            arguments:
+                $inner: '@.inner'

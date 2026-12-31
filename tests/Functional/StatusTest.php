@@ -56,7 +56,7 @@ final class StatusTest extends WebTestCase
         $this->assertIsArray($json);
 
         // Structure attendue (toujours présente, Zoekt up ou down).
-        $this->assertSame(['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'mcp_http', 'rate_limits', 'cors'], array_keys($json));
+        $this->assertSame(['application', 'zoekt', 'repos', 'saved_searches', 'webhooks', 'api_keys', 'mcp_http', 'rate_limits', 'cors', 'oidc'], array_keys($json));
 
         // Version de l'application : même source que la spec OpenAPI.
         /** @var AppVersion $appVersion */
